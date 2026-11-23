@@ -12,6 +12,9 @@ namespace AbrPlus.Integration.OpenCRM
         Task<CallChannelUpdateResponse> CallChannelUpdated(CallChannelUpdateRequest callChannelUpdateRequest);
         Task<MergeCallResponse> MergeCall(MergeCallRequest mergeCallRequest);
         Task<string> GetCallerIdName(string phoneNumber);
-        Task<string> GetProfileUrlFormat();
+        Task<string> GetProfileViewUrl(string profileId);
+        Task<string> GetNewProfileUrl(string phoneNumber);
+        Task<string> GetAddToExistingProfileUrl(string phoneNumber);
+        Task<CrmObjectUrlResponse> GetNewCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest);
     }
 }

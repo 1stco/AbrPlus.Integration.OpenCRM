@@ -28,7 +28,6 @@ namespace AbrPlus.Integration.OpenCRM
         Task<BillableObjectTypePropsResponse> GetBillableObjectTypeProps(BillableObjectTypePropsRequest billableObjectTypePropsRequest);
         Task<PaymentResponse> GetPaymentInfo(PaymentInfoRequest paymentInfoRequest);
         Task<SendPaymentLinkToUserResponse> SendPaymentLinkToUser(SendPaymentLinkToUserRequest sendPaymentLinkToUserRequest);
-        Task<CrmObjectUrlResponse> GetCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest);
 
         Task<SubmitQueueOperatorVotingResponse> SubmitQueueOperatorVoting(SubmitQueueOperatorVotingRequest submitQueueOperatorVotingRequest);
         Task<SubmitVotingResponse> SubmitVoting(SubmitVotingRequest submitVotingRequest);

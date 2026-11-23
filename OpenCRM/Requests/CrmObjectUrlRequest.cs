@@ -1,4 +1,5 @@
-﻿using System;
+﻿using AbrPlus.Integration.OpenCRM.Enums;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -6,8 +7,7 @@ namespace AbrPlus.Integration.OpenCRM.Requests
 {
     public class CrmObjectUrlRequest
     {
-        public string Id { get; set; }
-        public string Type { get; set; }
-        public string IdentityId { get; set; }
+        public CrmObjectTypes CrmObjectType { get; set; }
+        public string ProfileId { get; set; }
     }
 }
