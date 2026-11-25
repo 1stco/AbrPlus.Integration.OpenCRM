@@ -2,7 +2,7 @@
 {
     public class UserManagerByExtensionRequest
     {
-        public int TsId { get; set; }
+        public string TsKey { get; set; }
         public string UserExtenstion { get; set; }
     }
 }

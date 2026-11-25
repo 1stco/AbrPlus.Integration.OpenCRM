@@ -15,6 +15,6 @@ namespace AbrPlus.Integration.OpenCRM
         Task<string> GetProfileViewUrl(string profileId);
         Task<string> GetNewProfileUrl(string phoneNumber);
         Task<string> GetAddToExistingProfileUrl(string phoneNumber);
-        Task<CrmObjectUrlResponse> GetNewCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest);
+        Task<string> GetNewCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest);
     }
 }

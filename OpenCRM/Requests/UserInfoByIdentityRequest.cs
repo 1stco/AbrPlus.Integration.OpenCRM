@@ -1,7 +1,8 @@
 ﻿namespace AbrPlus.Integration.OpenCRM.Requests
 {
-    public class UserInfoByIdentityRequest
+    public class AuthenticateIdentityRequest
     {
-        public string IdentityId { get; set; }
+        public string CustomerNumber { get; set; }
+        public string TelephonyPassword { get; set; }
     }
 }
