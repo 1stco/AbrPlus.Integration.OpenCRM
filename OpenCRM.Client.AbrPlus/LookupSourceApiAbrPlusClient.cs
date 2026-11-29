@@ -15,7 +15,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
     public class LookupSourceApiAbrPlusClient : CallStoreApiAbrPlusClient, ILookupSourceApiClient
     {
         private readonly string _baseUrl;
-        private readonly AbrPlusClient _abrPlusClient;
+        private readonly IAbrPlusClient _abrPlusClient;
         private readonly ILogger _logger;
 
 

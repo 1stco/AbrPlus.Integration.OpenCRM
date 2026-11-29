@@ -13,7 +13,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
         public virtual string CallStoreId { get; }
         public virtual string CallStoreName { get; }
 
-        private readonly AbrPlusClient _abrPlusClient;
+        private readonly IAbrPlusClient _abrPlusClient;
         private readonly string _baseUrl;
 
         public CallStoreApiAbrPlusClient(string callStoreId, string callStoreName, string baseUrl, ApiKeyAuthorize auth, ILoggerFactory loggerFactory)
