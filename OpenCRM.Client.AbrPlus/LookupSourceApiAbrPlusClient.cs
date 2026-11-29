@@ -1,1131 +1,583 @@
-﻿using AbrPlus.Integration.OpenCRM.Client;
-using AbrPlus.Integration.OpenCRM.Client.AbrPlus.Helper;
+﻿using AbrPlus.Integration.OpenCRM.Client.AbrPlus.Mapper;
+using AbrPlus.Integration.OpenCRM.Enums;
 using AbrPlus.Integration.OpenCRM.Requests;
 using AbrPlus.Integration.OpenCRM.Responses;
 using AbrPlus.Platform.Client;
+using AbrPlus.Platform.Client.General;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
-using PayamGostarClient;
-using PgContractService;
-using PgCrmObjectService;
-using PgCrmObjectType;
-using PgEPayService;
-using PgIdentityService;
-using PgInvoiceService;
-using PgMoneyAccountService;
-using PgPaymentService;
-using PgUserService;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Threading.Tasks;
 
 namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
 {
     public class LookupSourceApiAbrPlusClient : CallStoreApiAbrPlusClient, ILookupSourceApiClient
     {
-        private readonly string _host;
-        private readonly PasswordFlowAutorize _passwordFlow;
+        private readonly string _baseUrl;
+        private readonly AbrPlusClient _abrPlusClient;
         private readonly ILogger _logger;
-        private IPgClient _pgClient;
-        private DateTime _nextClientCreateDate;
 
 
-        public LookupSourceApiAbrPlusClient(string lookupSourceId,
-                                                string callStoreName,
-                                                string host,
-                                                PasswordFlowAutorize passwordFlow,
-                                                ILoggerFactory loggerFactory)
-            : base(lookupSourceId, callStoreName, host, passwordFlow, loggerFactory)
+        public LookupSourceApiAbrPlusClient(string callStoreId, string callStoreName, string baseUrl, ApiKeyAuthorize auth, ILoggerFactory loggerFactory) : base(callStoreId, callStoreName, baseUrl, auth, loggerFactory)
         {
-            _host = host;
-            _passwordFlow = passwordFlow;
+            _baseUrl = baseUrl;
+            _abrPlusClient = new AbrPlusClient(baseUrl, auth, loggerFactory);
             _logger = loggerFactory.CreateLogger(GetType().Name);
-
         }
 
-        public ICrmObjectTypeChannel CreateCrmObjectTypeClient()
+        private async Task<PaymentResponse> GetReceiptInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
         {
-            return new AbrPlusApiClientFactory<ICrmObjectTypeChannel>().Create(_host);
-        }
-        public ICrmObjectChannel CreateCrmObjectClient()
-        {
-            return new AbrPlusApiClientFactory<ICrmObjectChannel>().Create(_host);
-        }
-        public IIdentityChannel CreateIdentityClient()
-        {
-            return new AbrPlusApiClientFactory<IIdentityChannel>().Create(_host);
-        }
-        public IUserChannel CreateUserClient()
-        {
-            return new AbrPlusApiClientFactory<IUserChannel>().Create(_host);
-        }
-        public IContractChannel CreateContractClient()
-        {
-            return new AbrPlusApiClientFactory<IContractChannel>().Create(_host);
-        }
-        public IEpayChannel CreateEpayClient()
-        {
-            return new AbrPlusApiClientFactory<IEpayChannel>().Create(_host);
-        }
-        public IInvoiceChannel CreateInvoiceClient()
-        {
-            return new AbrPlusApiClientFactory<IInvoiceChannel>().Create(_host);
-        }
-        public IPaymentChannel CreatePaymnetClient()
-        {
-            return new AbrPlusApiClientFactory<IPaymentChannel>().Create(_host);
-        }
-        public IMoneyAccountChannel CreateMoneyAccountClient()
-        {
-            return new AbrPlusApiClientFactory<IMoneyAccountChannel>().Create(_host);
-        }
-        private PaymentResponse GetReceiptInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-            var query = string.Empty;
-
-            if (customerRequest != null)
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
             {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
+                new CrmObjectFilterExpressionQueryRequest
                 {
-                    query = $"IdentityId==\"{customerId}\" & ";
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
                 }
-            }
+            };
 
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
             {
-                query = $"Number==\"{billableObjectNumber}\"";
-            }
-            else
-            {
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-            }
-
-            using (var paymentChannel = CreatePaymnetClient())
-            {
-                var paymentInfoResult = paymentChannel.SearchReceipt(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                     billableObjectTypeKey,
-                                                                     query);
-                if (paymentInfoResult.Success &&
-                    paymentInfoResult.PaymentInfoList != null &&
-                    paymentInfoResult.PaymentInfoList.Length > 0)
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
                 {
-                    var payment = paymentInfoResult.PaymentInfoList[0];
-
-
-                    paymentResponse = new PaymentResponse();
-                    if (payment.IdentityId.HasValue)
-                        paymentResponse.IdentityId = payment.IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = payment.FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = payment.ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = payment.ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
             }
-        }
-        private PaymentResponse GetPaymentResultInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-            var query = string.Empty;
 
-            if (customerRequest != null)
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
+            var result = await _abrPlusClient.General.ReceiptApiClientApi.ReceiptApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
                 {
-                    query = $"IdentityId==\"{customerId}\" & ";
-                }
-            }
-
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
-            {
-                query = $"Number==\"{billableObjectNumber}\"";
-            }
-            else
-            {
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-            }
-
-            using (var paymentChannel = CreatePaymnetClient())
-            {
-                var paymentInfoResult = paymentChannel.SearchPayment(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                     billableObjectTypeKey,
-                                                                     query);
-                if (paymentInfoResult.Success &&
-                    paymentInfoResult.PaymentInfoList != null &&
-                    paymentInfoResult.PaymentInfoList.Length > 0)
-                {
-                    var payment = paymentInfoResult.PaymentInfoList[0];
-
-
-                    paymentResponse = new PaymentResponse();
-                    if (payment.IdentityId.HasValue)
-                        paymentResponse.IdentityId = payment.IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = payment.FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = payment.ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = payment.ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
-            }
-        }
-        private PaymentResponse GetQuoteInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-            var query = string.Empty;
-
-            if (customerRequest != null)
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    query = $"IdentityId==\"{customerId}\" & ";
-                }
-            }
-
-            // LookupNumberFieldKey
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
-                query = $"Number==\"{billableObjectNumber}\"";
-            else
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-
-            using (var invoiceChannel = CreateInvoiceClient())
-            {
-                var invoiceInfoResult = invoiceChannel.SearchQuote(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                     billableObjectTypeKey,
-                                                                     query);
-                if (invoiceInfoResult.Success &&
-                    invoiceInfoResult.InvoiceInfoList != null &&
-                    invoiceInfoResult.InvoiceInfoList.Length > 0)
-                {
-                    var invoice = invoiceInfoResult.InvoiceInfoList[0];
-
-
-                    paymentResponse = new PaymentResponse();
-                    if (invoice.IdentityId.HasValue)
-                        paymentResponse.IdentityId = invoice.IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = invoice.FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
-            }
-        }
-        private PaymentResponse GetPurchaseInvoiceInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-            var query = string.Empty;
-
-            if (customerRequest != null)
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    query = $"IdentityId==\"{customerId}\" & ";
-                }
-            }
-
-            // LookupNumberFieldKey
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
-                query = $"Number==\"{billableObjectNumber}\"";
-            else
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-
-            using (var invoiceChannel = CreateInvoiceClient())
-            {
-                var invoiceInfoResult = invoiceChannel.SearchPurchaseInvoice(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                     billableObjectTypeKey,
-                                                                     query);
-                if (invoiceInfoResult.Success &&
-                    invoiceInfoResult.InvoiceInfoList != null &&
-                    invoiceInfoResult.InvoiceInfoList.Length > 0)
-                {
-                    var invoice = invoiceInfoResult.InvoiceInfoList[0];
-
-
-                    paymentResponse = new PaymentResponse();
-                    if (invoice.IdentityId.HasValue)
-                        paymentResponse.IdentityId = invoice.IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = invoice.FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
-            }
-        }
-        private PaymentResponse GetReturnPurchaseInvoiceInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-            var query = string.Empty;
-
-            if (customerRequest != null)
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    query = $"IdentityId==\"{customerId}\" & ";
-                }
-            }
-
-            // LookupNumberFieldKey
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
-                query = $"Number==\"{billableObjectNumber}\"";
-            else
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-
-            using (var invoiceChannel = CreateInvoiceClient())
-            {
-                var invoiceInfoResult = invoiceChannel.SearchReturnPurchaseInvoice(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                     billableObjectTypeKey,
-                                                                     query);
-                if (invoiceInfoResult.Success &&
-                    invoiceInfoResult.InvoiceInfoList != null &&
-                    invoiceInfoResult.InvoiceInfoList.Length > 0)
-                {
-                    var invoice = invoiceInfoResult.InvoiceInfoList[0];
-
-
-                    paymentResponse = new PaymentResponse();
-                    if (invoice.IdentityId.HasValue)
-                        paymentResponse.IdentityId = invoice.IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = invoice.FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
-            }
-        }
-        private PaymentResponse GetReturnSaleInvoiceInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-            var query = string.Empty;
-
-            if (customerRequest != null)
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    query = $"IdentityId==\"{customerId}\" & ";
-                }
-            }
-
-            // LookupNumberFieldKey
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
-                query = $"Number==\"{billableObjectNumber}\"";
-            else
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-
-            using (var invoiceChannel = CreateInvoiceClient())
-            {
-                var invoiceInfoResult = invoiceChannel.SearchReturnSaleInvoice(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                     billableObjectTypeKey,
-                                                                     query);
-                if (invoiceInfoResult.Success &&
-                    invoiceInfoResult.InvoiceInfoList != null &&
-                    invoiceInfoResult.InvoiceInfoList.Length > 0)
-                {
-                    var invoice = invoiceInfoResult.InvoiceInfoList[0];
-
-
-                    paymentResponse = new PaymentResponse();
-                    if (invoice.IdentityId.HasValue)
-                        paymentResponse.IdentityId = invoice.IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = invoice.FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
-            }
-        }
-        private PaymentResponse GetPurchaseQuoteInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-            var query = string.Empty;
-
-            if (customerRequest != null)
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    query = $"IdentityId==\"{customerId}\" & ";
-                }
-            }
-
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
-            {
-                query = $"Number==\"{billableObjectNumber}\"";
-            }
-            else
-            {
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-            }
-
-            using (var invoiceChannel = CreateInvoiceClient())
-            {
-                var invoiceInfoResult = invoiceChannel.SearchPurchaseQuote(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                     billableObjectTypeKey,
-                                                                     query);
-                if (invoiceInfoResult.Success &&
-                    invoiceInfoResult.InvoiceInfoList != null &&
-                    invoiceInfoResult.InvoiceInfoList.Length > 0)
-                {
-                    var invoice = invoiceInfoResult.InvoiceInfoList[0];
-
-
-                    paymentResponse = new PaymentResponse();
-                    if (invoice.IdentityId.HasValue)
-                        paymentResponse.IdentityId = invoice.IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = invoice.FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
-            }
-        }
-        private PaymentResponse GetInvoiceInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-            var query = string.Empty;
-
-            if (customerRequest != null)
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    query = $"IdentityId==\"{customerId}\" & ";
-                }
-            }
-
-            // LookupNumberFieldKey
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
-                query = $"Number==\"{billableObjectNumber}\"";
-            else
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-
-            using (var invoiceChannel = CreateInvoiceClient())
-            {
-                var invoiceInfoResult = invoiceChannel.SearchInvoice(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                     billableObjectTypeKey,
-                                                                     query);
-                if (invoiceInfoResult.Success &&
-                    invoiceInfoResult.InvoiceInfoList != null &&
-                    invoiceInfoResult.InvoiceInfoList.Length > 0)
-                {
-                    var invoice = invoiceInfoResult.InvoiceInfoList[0];
-
-
-                    paymentResponse = new PaymentResponse();
-                    if (invoice.IdentityId.HasValue)
-                        paymentResponse.IdentityId = invoice.IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = invoice.FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = invoice.ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
-            }
-        }
-        private PaymentResponse GetContractInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
-        {
-            PaymentResponse paymentResponse = null;
-
-            var query = string.Empty;
-
-            if (customerRequest != null)
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    query = $"IdentityId==\"{customerId}\" & ";
-                }
-            }
-
-            // LookupNumberFieldKey
-            if (string.IsNullOrEmpty(lookupNumberFieldKey))
-                query = $"Number==\"{billableObjectNumber}\"";
-            else
-                query = $"{lookupNumberFieldKey}==\"{billableObjectNumber}\"";
-
-            using (var contractChannel = CreateContractClient())
-            {
-                var contractInfoResult = contractChannel.SearchContract(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                        billableObjectTypeKey,
-                                                                        query);
-                if (contractInfoResult.Success &&
-                    contractInfoResult.ContractInfoList != null &&
-                    contractInfoResult.ContractInfoList.Length > 0)
-                {
-                    paymentResponse = new PaymentResponse();
-
-                    if (contractInfoResult.ContractInfoList[0].IdentityId.HasValue)
-                        paymentResponse.IdentityId = contractInfoResult.ContractInfoList[0].IdentityId.Value.ToString();
-
-                    if (string.IsNullOrEmpty(valueFieldKey))
-                    {
-                        paymentResponse.Amount = contractInfoResult.ContractInfoList[0].FinalValue;
-                    }
-                    else
-                    {
-                        decimal res = 0;
-                        var invoinceByLookupField = contractInfoResult.ContractInfoList[0].ExtendedProperties.FirstOrDefault(x => x.UserKey == lookupNumberFieldKey);
-                        if (invoinceByLookupField != null)
-                        {
-                            var invoinceByValueField = contractInfoResult.ContractInfoList[0].ExtendedProperties.FirstOrDefault(x => x.UserKey == valueFieldKey);
-                            if (decimal.TryParse(invoinceByValueField.Value.ToString(), out res))
-                            {
-                                paymentResponse.Amount = res;
-                            }
-                        }
-                    }
-                }
-
-                return paymentResponse;
-            }
-        }
-        public async Task<List<CrmObjectTypeResponse>> GetBillableObjectTypes()
-        {
-            try
-            {
-                using (var crmObjectType = CreateCrmObjectTypeClient())
-                {
-                    var lstCrmObjectType = crmObjectType.GetCrmObjectTypeList(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password, null);
-                    if (lstCrmObjectType != null && lstCrmObjectType.CrmObjectTypeList != null && lstCrmObjectType.CrmObjectTypeList.Length > 0)
-                    {
-                        var crmObjectTypes = new[]
-                        {
-                        CrmObjectTypes.Invoice,
-                        CrmObjectTypes.Quote,
-                        CrmObjectTypes.Receipt,
-                        CrmObjectTypes.Contract,
-                        CrmObjectTypes.PurchaseInvoice,
-                        CrmObjectTypes.ReturnPurchaseInvoice,
-                        CrmObjectTypes.ReturnSaleInvoice,
-                        CrmObjectTypes.PurchaseQuote,
-                        CrmObjectTypes.Payment
-                    };
-
-                        var lstBillableObjects = lstCrmObjectType.CrmObjectTypeList.Where(x => crmObjectTypes.Contains(x.CrmObjectType) &&
-                                                                  x.UserKey != "");
-                        if (lstBillableObjects != null)
-                        {
-                            return await Task.FromResult(new BillableObjectTypesResponse
-                            {
-                                CRMObjectTypes = lstBillableObjects.Select(x => new CrmObjectTypeResponse
-                                {
-                                    Key = x.UserKey,
-                                    Name = x.Name
-                                }).ToList()
-                            });
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in GetBillableObjectTypes.");
-            }
-
-            return null;
-        }
-        public async Task<List<MoneyAccountResponse>> GetMoneyAccounts()
-        {
-            try
-            {
-                using (var moneyAccountChannel = CreateMoneyAccountClient())
-                {
-                    var moneyAccountListInfo = moneyAccountChannel.GetMoneyAccountList(_passwordFlow.UserName, _passwordFlow.Password, 0, 50);
-                    if (moneyAccountListInfo != null && moneyAccountListInfo.Items != null && moneyAccountListInfo.Items.Length > 0)
-                    {
-                        var lstmoneyAccounts = moneyAccountListInfo.Items.Where(x => x.UserKey != "");
-                        if (lstmoneyAccounts != null)
-                        {
-                            return await Task.FromResult(new MoneyAccountsResponse
-                            {
-                                MoneyAccounts = lstmoneyAccounts.Select(x => new MoneyAccountResponse
-                                {
-                                    Key = x.UserKey,
-                                    Name = x.Name
-                                }).ToList()
-                            });
-                        }
-
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in GetMoneyAccounts");
-            }
-
-            return null;
-        }
-        public async Task<IdentityResponse> GetIdentityByCustomerInfo(CustomerRequest customerRequest)
-        {
-            try
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    using (var identityChannel = CreateIdentityClient())
-                    {
-                        return await Task.FromResult(identityChannel.FindIdentityById(_passwordFlow.UserName, _passwordFlow.Password, customerId).IdentityInfo.ToDto());
-                    }
-                }
-                if (string.IsNullOrEmpty(customerRequest.CustomerNo))
-                {
-                    return await GetIdentityByCustomerNumber(new IdentityByCustomerNumberRequest { CustomerNumber = customerRequest.CustomerNo });
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in GetIdentityByCustomerInfo. customerRequest: {@customerRequest}", customerRequest);
-            }
-
-            _logger.LogDebug("GetIdentityByCustomerInfo result is null. {@customerRequest}", customerRequest);
-            return null;
-        }
-        public Task<IdentityResponse> GetIdentityByPhoneNumber(IdentityByPhoneNumberRequest identityByPhoneNumberRequest)
-        {
-            try
-            {
-                using (var identityChannel = CreateIdentityClient())
-                {
-                    return Task.FromResult(identityChannel.FindIdentityByPhoneNumber(_passwordFlow.UserName, _passwordFlow.Password, identityByPhoneNumberRequest.PhoneNumber).IdentityInfo.ToDto());
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"Error in GetIdentityByPhoneNumber. phoneNumber:{identityByPhoneNumberRequest.PhoneNumber}");
-            }
-
-            _logger.LogDebug($"GetIdentityByPhoneNumber, FindIdentityByPhoneNumber result is null. {nameof(identityByPhoneNumberRequest.PhoneNumber)}:{identityByPhoneNumberRequest.PhoneNumber}");
-            return null;
-        }
-        public async Task<IdentityResponse> GetIdentityByCustomerNumber(IdentityByCustomerNumberRequest identityByCustomerNumberRequest)
-        {
-            try
-            {
-                using (var identityChannel = CreateIdentityClient())
-                {
-                    var result = identityChannel.SearchIdentity(_passwordFlow.UserName, _passwordFlow.Password, string.Empty,
-                        $"CustomerNumber==\"{identityByCustomerNumberRequest.CustomerNumber}\"");
-                    if (result.Success)
-                    {
-                        if (result.IdentityInfoList.Length == 0)
-                        {
-                            _logger.LogDebug($"GetIdentityByCustomerNumber, SearchIdentity result is success but identityInfoList is empty." +
-                                $" {nameof(identityByCustomerNumberRequest.CustomerNumber)}:{identityByCustomerNumberRequest.CustomerNumber}");
-                            return null;
-                        }
-                        else
-                            return await Task.FromResult(result.IdentityInfoList[0].ToDto());
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"Error in GetIdentityByCustomerNumber. customerNumber:{identityByCustomerNumberRequest.CustomerNumber}");
-            }
-
-            _logger.LogDebug($"GetIdentityByCustomerNumber, SearchIdentity result is null. {nameof(identityByCustomerNumberRequest.CustomerNumber)}:{identityByCustomerNumberRequest.CustomerNumber}");
-            return null;
-        }
-        public async Task<IdentityContractStatusResponse> GetIdentityContractStatus(IdentityContractStatusRequest identityHasValidContractRequest)
-        {
-            try
-            {
-                using (var contractChannel = CreateContractClient())
-                {
-                    var contracts = contractChannel.SearchContract(_passwordFlow.UserName, _passwordFlow.Password, identityHasValidContractRequest.ContractKey,
-                        $"IdentityId==\"{identityHasValidContractRequest.CustomerRequest.CustomerId}\"");
-                    if (!contracts.Success)
-                    {
-                        _logger.LogDebug("IdentityHasValidContract, SearchContract result is not success. customerInfo:{@customerInfo}, contractKey:{contractKey}",
-                            identityHasValidContractRequest.CustomerRequest, identityHasValidContractRequest.ContractKey);
-                        return await Task.FromResult(new IdentityContractStatusResponse { IsValid = false });
-                    }
-
-                    foreach (var contract in contracts.ContractInfoList)
-                    {
-                        if (contract.EndDate != null)
-                        {
-                            if (contract.EndDate.Value.Date.AddDays(1) > DateTime.Now)
-                            {
-                                if (contract.BillableObjectState == "User.GeneralPropertyItem.BillableObjectState_2" || contract.BillableObjectState == "تایید و شماره گذاری شده")
-                                {
-                                    return await Task.FromResult(new IdentityContractStatusResponse { IsValid = true });
-                                }
-                                else
-                                {
-                                    _logger.LogDebug("IdentityHasValidContract, SearchContract found but BillableObjectState is not 'User.GeneralPropertyItem.BillableObjectState_2' or 'تایید و شماره گذاری شده'. customerInfo:{@customerInfo}, contractKey:{@contractKey}", identityHasValidContractRequest.CustomerRequest, identityHasValidContractRequest.ContractKey);
-                                }
-                            }
-                        }
-
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in IdentityHasValidContract. customerInfo: {@customerInfo}, contractKey: {@contractKey}", identityHasValidContractRequest.CustomerRequest, identityHasValidContractRequest.ContractKey);
-            }
-
-            _logger.LogDebug("IdentityHasValidContract result is false. customerInfo:{@customerInfo}, contractKey:{@contractKey}", identityHasValidContractRequest.CustomerRequest, identityHasValidContractRequest.ContractKey);
-            return await Task.FromResult(new IdentityContractStatusResponse { IsValid = false });
-        }
-        public Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest)
-        {
-            throw new NotImplementedException();
-        }
-        public async Task<List<UserExtensionResponse>> GetUserExtensions(UserExtensionRequest userExtenstionsRequest)
-        {
-            _logger.LogDebug($"GetUserExtensions. username:{userExtenstionsRequest.Username}");
-
-            try
-            {
-                using (var userChannel = CreateUserClient())
-                {
-                    return await Task.FromResult(userChannel.GetUserExtensions(_passwordFlow.UserName, _passwordFlow.Password, userExtenstionsRequest.Username).ToDto());
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"Error in GetUserExtensions. username:{userExtenstionsRequest.Username}");
-            }
-
-            _logger.LogDebug($"GetUserExtensions, GetUserExtensions result is null. {nameof(userExtenstionsRequest.Username)}:{userExtenstionsRequest.Username}");
-            return null;
-        }
-        public async Task<UserExtensionResponse> GetUserDefaultExtension(UserExtensionRequest userExtensionRequest)
-        {
-            _logger.LogDebug($"GetUserDefaultExtension. username:{userExtensionRequest.Username}, telephonySystemKey:{userExtensionRequest.TelephonySystemKey}");
-
-            try
-            {
-                using (var userChannel = CreateUserClient())
-                {
-                    var userTelephonySystemInfo = userChannel.GetUserExtensions(_passwordFlow.UserName, _passwordFlow.Password, userExtensionRequest.Username);
-                    if (userTelephonySystemInfo != null &&
-                        userTelephonySystemInfo.TelephonySystems != null &&
-                        userTelephonySystemInfo.TelephonySystems.Length > 0)
-                    {
-                        var telephonySystem = userTelephonySystemInfo.TelephonySystems.FirstOrDefault(x => x.Key == userExtensionRequest.TelephonySystemKey);
-                        if (telephonySystem != null)
-                        {
-                            var extensions = telephonySystem.Extensions;
-                            if (extensions != null && extensions.Length > 0)
-                            {
-                                return await Task.FromResult(new UserExtensionResponse { Extension = extensions.First().Name });
-                            }
-                            else
-                            {
-                                _logger.LogDebug($"GetUserDefaultExtension, TelephonySystem extension is null or empty.");
-                            }
-                        }
-                        else
-                        {
-                            _logger.LogDebug($"GetUserDefaultExtension, TelephonySystem is not found with the given key.");
-                        }
-                    }
-                    else
-                    {
-                        _logger.LogDebug($"GetUserDefaultExtension, UserTelephonySystemInfo is null or empty.");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"Error in GetUserDefaultExtension, username:{userExtensionRequest.Username}, telephonySystemKey:{userExtensionRequest.TelephonySystemKey}");
-            }
-
-            _logger.LogDebug($"GetUserExtenstion, GetUserDefaultExtension result is empty. {nameof(userExtensionRequest.Username)}:{userExtensionRequest.Username}, {nameof(userExtensionRequest.TelephonySystemKey)}:{userExtensionRequest.TelephonySystemKey}");
-            return null;
-        }
-        public async Task<UserExtensionResponse> GetUserManagerExtension(UserManagerByExtensionRequest userManagerByExtensionRequest)
-        {
-            _logger.LogDebug($"GetUserManagerExtension. {nameof(userManagerByExtensionRequest.TsId)}:{userManagerByExtensionRequest.TsId}, {nameof(userManagerByExtensionRequest.UserExtenstion)}:{userManagerByExtensionRequest.UserExtenstion}");
-
-            try
-            {
-                using (var userChannel = CreateUserClient())
-                {
-                    var result = userChannel.GetUserHelperExtensionBy(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                                      userManagerByExtensionRequest.UserExtenstion);
-                    if (result.Success)
-                        return await Task.FromResult(new UserExtensionResponse { Extension = result.HelperExtension });
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"GetUserManagerExtension. {nameof(userManagerByExtensionRequest.UserExtenstion)}:{userManagerByExtensionRequest.UserExtenstion}");
-            }
-
-            _logger.LogDebug($"GetUserManagerExtension result is null. {nameof(userManagerByExtensionRequest.TsId)}:{userManagerByExtensionRequest.TsId}, {nameof(userManagerByExtensionRequest.UserExtenstion)}:{userManagerByExtensionRequest.UserExtenstion}");
-            return null;
-        }
-        public async Task<IdentityBalanceResponse> GetIdentityBalance(CustomerRequest customerRequest)
-        {
-            try
-            {
-                Guid customerId;
-                if (Guid.TryParse(customerRequest.CustomerId, out customerId))
-                {
-                    using (var identityChannel = CreateIdentityClient())
-                    {
-                        var identityInfoResult = identityChannel.FindIdentityById(_passwordFlow.UserName, _passwordFlow.Password, new Guid(customerRequest.CustomerId));
-                        if (identityInfoResult.Success &&
-                            identityInfoResult.IdentityInfo != null &&
-                            identityInfoResult.IdentityInfo.Balance.HasValue &&
-                            identityInfoResult.IdentityInfo.Balance.Value < 0)
-                        {
-                            return await Task.FromResult(new IdentityBalanceResponse { Balance = Math.Abs(identityInfoResult.IdentityInfo.Balance.Value) });
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in GetCustomerBalance. customerRequest: {@customerRequest}", customerRequest);
-            }
-
-            _logger.LogDebug("GetCustomerBalance result is null. customerRequest:{@customerRequest}", customerRequest);
-            return null;
-        }
-        public async Task<CardtableResponse> GetCardtable(CardtableRequest cardtableRequest)
-        {
-            _logger.LogDebug($"GetCardtable. crmObjectTypeKey:{cardtableRequest.CrmObjectTypeKey}, identityId:{cardtableRequest.IdentityId}");
-
-            try
-            {
-                using (var crmObjectTypeChannel = CreateCrmObjectTypeClient())
-                {
-                    return await Task.FromResult(crmObjectTypeChannel.GetCardtable(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password,
-                                                             null,
-                                                             null,
-                                                             cardtableRequest.CrmObjectTypeKey,
-                                                             new Guid(cardtableRequest.IdentityId),
-                                                             SortOperator.Desc,
-                                                             0,
-                                                             1).ToDto());
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"GetCardtable, crmObjectTypeKey:{cardtableRequest.CrmObjectTypeKey}, identityId:{cardtableRequest.IdentityId}");
-            }
-
-            return null;
-        }
-        public async Task<CreateInvoiceResponse> CreateInvoice(CreateSalesInvoiceRequest createSalesInvoiceRequest)
-        {
-            var result = MyIPgClient.GetSalesInvoiceClient().CallCreate(createSalesInvoiceRequest.ToSalesInvoiceCreateModel());
-            return await Task.FromResult(new CreateInvoiceResponse
-            {
-                InvoiceId = result.CrmId
-            });
-        }
-        public async Task<EncryptCrmObjectResponse> EncryptCrmObjectAsync(EncryptCrmObjectRequest encryptCrmObjectRequest)
-        {
-            var crmId = string.Empty;
-            using (var client = new HttpClient())
-            {
-                client.BaseAddress = new Uri(_host);
-                client.DefaultRequestHeaders.Accept.Clear();
-                client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-                var formContent = new FormUrlEncodedContent(new[]
-                {
-                  new KeyValuePair<string, string>("grant_type", "password"),
-                  new KeyValuePair<string, string>("username", _passwordFlow.UserName),
-                  new KeyValuePair<string, string>("password", _passwordFlow.Password),
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
                 });
 
-                HttpResponseMessage responseMessage = await client.PostAsync("/api/v2/auth/login", formContent);
-                var responseJson = await responseMessage.Content.ReadAsStringAsync();
-                var jObj = JObject.Parse(responseJson);
-                var token = jObj.GetValue("AccessToken").ToString();
-                client.DefaultRequestHeaders.Clear();
-                client.DefaultRequestHeaders.Add("Authorization", "Bearer " + token);
-                client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            var receipt = result?.Data?.FirstOrDefault();
+            if (receipt == null)
+                return null;
 
-                HttpResponseMessage Res = await client.PostAsync("/api/v2/encryptor/encryptcrmobjectguid?id=" + encryptCrmObjectRequest.Guid, null);
-                if (Res.IsSuccessStatusCode)
-                {
-                    var crmIdResponse = Res.Content.ReadAsStringAsync().Result;
-                    crmId = JsonConvert.DeserializeObject<string>(crmIdResponse);
-                }
-            }
-            return new EncryptCrmObjectResponse { EncryptedObject = crmId };
+            var response = new PaymentResponse { IdentityId = receipt.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+                response.Amount = receipt.FinalValue;
+            else if (decimal.TryParse(receipt.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
         }
-        public async Task<BillableObjectTypePropsResponse> GetBillableObjectTypeProps(BillableObjectTypePropsRequest billableObjectTypePropsRequest)
+        private async Task<PaymentResponse> GetPaymentResultInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
         {
-            try
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
             {
-                using (var crmObjectType = CreateCrmObjectTypeClient())
+                new CrmObjectFilterExpressionQueryRequest
                 {
-                    var crmObjectTypeInfo = crmObjectType.GetCrmObjectTypeInfo(_passwordFlow.UserName,
-                                                                     _passwordFlow.Password, billableObjectTypePropsRequest.BillableObjectTypeKey);
-                    if (crmObjectTypeInfo != null &&
-                        crmObjectTypeInfo.PropertyGroups != null &&
-                        crmObjectTypeInfo.PropertyGroups.Length > 0 &&
-                        crmObjectTypeInfo.PropertyGroups[0].Properties != null &&
-                        crmObjectTypeInfo.PropertyGroups[0].Properties.Length > 0)
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
+                }
+            };
+
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+            {
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
+            }
+
+            var result = await _abrPlusClient.General.PaymentApiClientApi.PaymentApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
+                {
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
+                });
+
+            var payment = result?.Data?.FirstOrDefault();
+            if (payment == null)
+                return null;
+
+            var response = new PaymentResponse { IdentityId = payment.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+                response.Amount = payment.FinalValue;
+            else if (decimal.TryParse(payment.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
+        }
+        private async Task<PaymentResponse> GetQuoteInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
+        {
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
+            {
+                new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
+                }
+            };
+
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+            {
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
+            }
+
+            var result = await _abrPlusClient.General.SalesQuoteApiClientApi.SalesQuoteApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
+                {
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
+                });
+
+            var quote = result?.Data?.FirstOrDefault();
+            if (quote == null)
+                return null;
+
+            var response = new PaymentResponse { IdentityId = quote.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+                response.Amount = quote.FinalValue;
+            else if (decimal.TryParse(quote.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
+        }
+        private async Task<PaymentResponse> GetPurchaseInvoiceInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
+        {
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
+            {
+                new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
+                }
+            };
+
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+            {
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
+            }
+
+            var result = await _abrPlusClient.General.PurchaseInvoiceApiClientApi.PurchaseInvoiceApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
+                {
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
+                });
+
+            var invoice = result?.Data?.FirstOrDefault();
+            if (invoice == null)
+                return null;
+
+            var response = new PaymentResponse { IdentityId = invoice.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+                response.Amount = invoice.FinalValue;
+            else if (decimal.TryParse(invoice.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
+        }
+        private async Task<PaymentResponse> GetReturnPurchaseInvoiceInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
+        {
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
+            {
+                new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
+                }
+            };
+
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+            {
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
+            }
+
+            var result = await _abrPlusClient.General.ReturnPurchaseInvoiceApiClientApi.ReturnPurchaseInvoiceApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
+                {
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
+                });
+
+            var invoice = result?.Data?.FirstOrDefault();
+            if (invoice == null)
+                return null;
+
+            var response = new PaymentResponse { IdentityId = invoice.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+                response.Amount = invoice.FinalValue;
+            else if (decimal.TryParse(invoice.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
+        }
+        private async Task<PaymentResponse> GetReturnSaleInvoiceInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
+        {
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
+            {
+                new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
+                }
+            };
+
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+            {
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
+            }
+
+            var result = await _abrPlusClient.General.ReturnSalesInvoiceApiClientApi.ReturnSalesInvoiceApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
+                {
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
+                });
+
+            var invoice = result?.Data?.FirstOrDefault();
+            if (invoice == null)
+                return null;
+
+            var response = new PaymentResponse { IdentityId = invoice.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+                response.Amount = invoice.FinalValue;
+            else if (decimal.TryParse(invoice.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
+        }
+        private async Task<PaymentResponse> GetPurchaseQuoteInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
+        {
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
+            {
+                new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
+                }
+            };
+
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+            {
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
+            }
+
+            var result = await _abrPlusClient.General.PurchaseQuoteApiClientApi.PurchaseQuoteApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
+                {
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
+                });
+
+            var invoice = result?.Data?.FirstOrDefault();
+            if (invoice == null)
+                return null;
+
+            var response = new PaymentResponse { IdentityId = invoice.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+                response.Amount = invoice.FinalValue;
+            else if (decimal.TryParse(invoice.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
+        }
+        private async Task<PaymentResponse> GetInvoiceInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
+        {
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
+            {
+                new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
+                }
+            };
+
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+            {
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
+            }
+
+            var result = await _abrPlusClient.General.SalesInvoiceApiClientApi.SalesInvoiceApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
+                {
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
+                });
+
+            var invoice = result?.Data?.FirstOrDefault();
+            if (invoice == null)
+                return null;
+
+            var response = new PaymentResponse { IdentityId = invoice.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+                response.Amount = invoice.FinalValue;
+            else if (decimal.TryParse(invoice.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
+        }
+        private async Task<PaymentResponse> GetContractInfo(CustomerRequest customerRequest, string billableObjectTypeKey, string billableObjectNumber, string lookupNumberFieldKey, string valueFieldKey)
+        {
+            var filters = new List<CrmObjectFilterExpressionQueryRequest>
+            {
+                new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = string.IsNullOrEmpty(lookupNumberFieldKey) ? "Number" : lookupNumberFieldKey,
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = billableObjectNumber
+                }
+            };
+
+            if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+            {
+                filters.Add(new CrmObjectFilterExpressionQueryRequest
+                {
+                    Field = "IdentityId",
+                    LogicalOperator = FilterLogicalOperators.And,
+                    Operator = FilterOperators.Equals,
+                    Value = customerId.ToString()
+                });
+            }
+
+            var result = await _abrPlusClient.General.ContractApiClientApi.ContractApi_FindAsync(
+                new CrmObjectDynamicSearchQueryVM
+                {
+                    TypeKey = billableObjectTypeKey,
+                    Queries = filters,
+                    PageSize = 1
+                });
+
+            var contract = result?.Data?.FirstOrDefault();
+            if (contract == null)
+                return null;
+
+            var response = new PaymentResponse { IdentityId = contract.IdentityId?.ToString() };
+            if (string.IsNullOrEmpty(valueFieldKey))
+            {
+                if (contract.IncludedFields == null ||
+                    !contract.IncludedFields.TryGetValue("FinalValue", out var finalValue) ||
+                    !decimal.TryParse(finalValue, out var finalAmount))
+                {
+                    throw new InvalidOperationException("The contract lookup response does not contain FinalValue.");
+                }
+
+                response.Amount = finalAmount;
+            }
+            else if (decimal.TryParse(contract.ExtendedProperties?.FirstOrDefault(x => x.UserKey == valueFieldKey)?.Value, out var amount))
+                response.Amount = amount;
+
+            return response;
+        }
+        private async Task<IdentityResponse> GetIdentityById(Guid customerId)
+        {
+            var identity = await _abrPlusClient.General.IdentityApiClientApi.IdentityApi_GetAsync(
+                new IdentityGetRequestVM
+                {
+                    Id = customerId,
+                    ShowPreviews = true,
+                    IncludeListFields = true
+                });
+
+            return identity.ToIdentityResponse();
+        }
+        private async Task<Guid> SaveVotingForm(string formCode, string questionCode, string callId, string refIdPrefix, string customerId, string input)
+        {
+            if (string.IsNullOrWhiteSpace(formCode))
+                throw new ArgumentException("A voting form code is required.", nameof(formCode));
+            if (string.IsNullOrWhiteSpace(questionCode))
+                throw new ArgumentException("A voting question code is required.", nameof(questionCode));
+            if (string.IsNullOrWhiteSpace(callId))
+                throw new ArgumentException("A call ID is required.", nameof(callId));
+
+            var refId = $"{refIdPrefix}_{callId}";
+            var formApi = _abrPlusClient.General.FormApiClientApi;
+            var searchResult = await formApi.FormApi_FindAsync(new CrmObjectDynamicSearchQueryVM
+            {
+                TypeKey = formCode,
+                PageSize = 1,
+                Queries = new[]
+                {
+                    new CrmObjectFilterExpressionQueryRequest
                     {
-                        var propertyDisplayTypes = new[]
-                        {
-                    PropertyDisplayType.Text,
-                    PropertyDisplayType.Currency,
-                    PropertyDisplayType.Number
-                };
-                        var props = crmObjectTypeInfo.PropertyGroups[0].Properties.Where(x => propertyDisplayTypes.Contains(x.PropertyDisplayType.Value));
-                        if (props != null)
-                        {
-                            return await Task.FromResult(new BillableObjectTypePropsResponse
-                            {
-                                CRMObjectTypes = props.Select(x => new CrmObjectTypeResponse
-                                {
-                                    Key = x.UserKey,
-                                    Name = x.Name
-                                }).ToList()
-                            });
-                        }
+                        Field = "RefId",
+                        LogicalOperator = FilterLogicalOperators.And,
+                        Operator = FilterOperators.Equals,
+                        Value = refId
                     }
                 }
-            }
-            catch (Exception ex)
+            });
+
+            var form = searchResult.Data?.FirstOrDefault();
+            var properties = new[]
             {
-                _logger.LogError(ex, $"Error in GetBillableObjectTypeProps. billableObjectTypeKey:{billableObjectTypePropsRequest.BillableObjectTypeKey}");
+                new CrmObjectExtendedPropertyPostRequestVM { UserKey = questionCode, Value = input }
+            };
+
+            if (form != null)
+            {
+                var updated = await formApi.FormApi_UpdateAsync(new FormUpdateRequestVM
+                {
+                    CrmId = form.CrmId,
+                    ExtendedProperties = properties
+                }, nameof(FormUpdateRequestVM.ExtendedProperties));
+                return updated.CrmId;
             }
 
-            return new BillableObjectTypePropsResponse();
+            var created = await formApi.FormApi_CreateAsync(new FormPostRequestVM
+            {
+                CrmObjectTypeCode = formCode,
+                RefId = refId,
+                IdentityId = Guid.Parse(customerId),
+                ExtendedProperties = properties
+            });
+            return created.CrmId;
         }
+
         public async Task<PaymentResponse> GetPaymentInfo(PaymentInfoRequest paymentInfoRequest)
         {
             try
             {
-                using (var crmObjectType = CreateCrmObjectTypeClient())
+                var typeKey = paymentInfoRequest.BillableObjectTypeKey;
+                if (string.IsNullOrWhiteSpace(typeKey))
+                    return null;
+
+                var result = await _abrPlusClient.General.CrmObjectTypeApiClientApi.CrmObjectTypeApi_SearchAsync(
+                    new CrmObjectTypeSearchRequestVM { Code = typeKey });
+
+                var crmObjectTypeInfo = result?.Items?.FirstOrDefault(item =>
+                    string.Equals(item.Code, typeKey, StringComparison.OrdinalIgnoreCase));
+                if (crmObjectTypeInfo == null)
+                    return null;
+
+                var crmObjectType = (CrmObjectTypes)crmObjectTypeInfo.CrmOjectTypeIndex;
+                _logger.LogDebug("PayamgostarLookupSourceService GetPaymentInfo. CustomerRequest:{@CustomerRequest}, billableObjectTypeKey:{@billableObjectTypeKey}, billableObjectNumber:{@billableObjectNumber}, lookupNumberFieldKey:{@lookupNumberFieldKey}, valueFieldKey:{@valueFieldKey}, CrmObjectType:{@CrmObjectType}", paymentInfoRequest.CustomerRequest, paymentInfoRequest.BillableObjectTypeKey, paymentInfoRequest.BillableObjectNumber, paymentInfoRequest.LookupNumberFieldKey, paymentInfoRequest.ValueFieldKey, crmObjectType);
+
+                switch (crmObjectType)
                 {
-                    var crmObjectTypeInfo = crmObjectType.GetCrmObjectTypeInfo(_passwordFlow.UserName, _passwordFlow.Password, paymentInfoRequest.BillableObjectTypeKey);
-                    if (crmObjectTypeInfo != null)
-                    {
-                        _logger.LogDebug("PayamgostarLookupSourceService GetPaymentInfo. CustomerRequest:{@CustomerRequest}, billableObjectTypeKey:{@billableObjectTypeKey}, billableObjectNumber:{@billableObjectNumber}, lookupNumberFieldKey:{@lookupNumberFieldKey}, valueFieldKey:{@valueFieldKey}, CrmObjectType:{@CrmObjectType}", paymentInfoRequest.CustomerRequest, paymentInfoRequest.BillableObjectTypeKey, paymentInfoRequest.BillableObjectNumber, paymentInfoRequest.LookupNumberFieldKey, paymentInfoRequest.ValueFieldKey, crmObjectTypeInfo.CrmObjectType);
+                    case CrmObjectTypes.Invoice:
+                        return await GetInvoiceInfo(paymentInfoRequest.CustomerRequest,
+                                              paymentInfoRequest.BillableObjectTypeKey,
+                                              paymentInfoRequest.BillableObjectNumber,
+                                              paymentInfoRequest.LookupNumberFieldKey,
+                                              paymentInfoRequest.ValueFieldKey);
+                    case CrmObjectTypes.Quote:
+                        return await GetQuoteInfo(paymentInfoRequest.CustomerRequest,
+                                            paymentInfoRequest.BillableObjectTypeKey,
+                                            paymentInfoRequest.BillableObjectNumber,
+                                            paymentInfoRequest.LookupNumberFieldKey,
+                                            paymentInfoRequest.ValueFieldKey);
 
-                        switch (crmObjectTypeInfo.CrmObjectType)
-                        {
-                            case CrmObjectTypes.Invoice:
-                                var invoiceResult = GetInvoiceInfo(paymentInfoRequest.CustomerRequest,
-                                                      paymentInfoRequest.BillableObjectTypeKey,
-                                                      paymentInfoRequest.BillableObjectNumber,
-                                                      paymentInfoRequest.LookupNumberFieldKey,
-                                                      paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = invoiceResult.Amount, IdentityId = invoiceResult.IdentityId });
-                            case CrmObjectTypes.Quote:
-                                var quoteResult = GetQuoteInfo(paymentInfoRequest.CustomerRequest,
-                                                    paymentInfoRequest.BillableObjectTypeKey,
-                                                    paymentInfoRequest.BillableObjectNumber,
-                                                    paymentInfoRequest.LookupNumberFieldKey,
-                                                    paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = quoteResult.Amount, IdentityId = quoteResult.IdentityId });
+                    case CrmObjectTypes.Receipt:
+                        return await GetReceiptInfo(paymentInfoRequest.CustomerRequest,
+                                           paymentInfoRequest.BillableObjectTypeKey,
+                                           paymentInfoRequest.BillableObjectNumber,
+                                           paymentInfoRequest.LookupNumberFieldKey,
+                                           paymentInfoRequest.ValueFieldKey);
 
-                            case CrmObjectTypes.Receipt:
-                                var receiptResult = GetReceiptInfo(paymentInfoRequest.CustomerRequest,
-                                                   paymentInfoRequest.BillableObjectTypeKey,
-                                                   paymentInfoRequest.BillableObjectNumber,
-                                                   paymentInfoRequest.LookupNumberFieldKey,
-                                                   paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = receiptResult.Amount, IdentityId = receiptResult.IdentityId });
-
-                            case CrmObjectTypes.Contract:
-                                var contractResult = GetContractInfo(paymentInfoRequest.CustomerRequest,
-                                                       paymentInfoRequest.BillableObjectTypeKey,
-                                                       paymentInfoRequest.BillableObjectNumber,
-                                                       paymentInfoRequest.LookupNumberFieldKey,
-                                                       paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = contractResult.Amount, IdentityId = contractResult.IdentityId });
-                            case CrmObjectTypes.PurchaseInvoice:
-                                var purchaseInvoiceResult = GetPurchaseInvoiceInfo(paymentInfoRequest.CustomerRequest,
-                                                    paymentInfoRequest.BillableObjectTypeKey,
-                                                    paymentInfoRequest.BillableObjectNumber,
-                                                    paymentInfoRequest.LookupNumberFieldKey,
-                                                    paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = purchaseInvoiceResult.Amount, IdentityId = purchaseInvoiceResult.IdentityId });
-
-                            case CrmObjectTypes.ReturnPurchaseInvoice:
-                                var returnPurchaseInvoiceResult = GetReturnPurchaseInvoiceInfo(paymentInfoRequest.CustomerRequest,
-                                                   paymentInfoRequest.BillableObjectTypeKey,
-                                                   paymentInfoRequest.BillableObjectNumber,
-                                                   paymentInfoRequest.LookupNumberFieldKey,
-                                                   paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = returnPurchaseInvoiceResult.Amount, IdentityId = returnPurchaseInvoiceResult.IdentityId });
-
-                            case CrmObjectTypes.ReturnSaleInvoice:
-                                var returnSaleInvoiceResult = GetReturnSaleInvoiceInfo(paymentInfoRequest.CustomerRequest,
-                                                 paymentInfoRequest.BillableObjectTypeKey,
-                                                 paymentInfoRequest.BillableObjectNumber,
-                                                 paymentInfoRequest.LookupNumberFieldKey,
-                                                 paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = returnSaleInvoiceResult.Amount, IdentityId = returnSaleInvoiceResult.IdentityId });
-
-                            case CrmObjectTypes.PurchaseQuote:
-                                var purchaseQuoteResult = GetPurchaseQuoteInfo(paymentInfoRequest.CustomerRequest,
-                                                paymentInfoRequest.BillableObjectTypeKey,
-                                                paymentInfoRequest.BillableObjectNumber,
-                                                paymentInfoRequest.LookupNumberFieldKey,
-                                                paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = purchaseQuoteResult.Amount, IdentityId = purchaseQuoteResult.IdentityId });
-
-                            case CrmObjectTypes.Payment:
-                                var paymentResult = GetPaymentResultInfo(paymentInfoRequest.CustomerRequest,
+                    case CrmObjectTypes.Contract:
+                        return await GetContractInfo(paymentInfoRequest.CustomerRequest,
                                                paymentInfoRequest.BillableObjectTypeKey,
                                                paymentInfoRequest.BillableObjectNumber,
                                                paymentInfoRequest.LookupNumberFieldKey,
                                                paymentInfoRequest.ValueFieldKey);
-                                return await Task.FromResult(new PaymentResponse { Amount = paymentResult.Amount, IdentityId = paymentResult.IdentityId });
+                    case CrmObjectTypes.PurchaseInvoice:
+                        return await GetPurchaseInvoiceInfo(paymentInfoRequest.CustomerRequest,
+                                            paymentInfoRequest.BillableObjectTypeKey,
+                                            paymentInfoRequest.BillableObjectNumber,
+                                            paymentInfoRequest.LookupNumberFieldKey,
+                                            paymentInfoRequest.ValueFieldKey);
 
-                        }
-                    }
+                    case CrmObjectTypes.ReturnPurchaseInvoice:
+                        return await GetReturnPurchaseInvoiceInfo(paymentInfoRequest.CustomerRequest,
+                                           paymentInfoRequest.BillableObjectTypeKey,
+                                           paymentInfoRequest.BillableObjectNumber,
+                                           paymentInfoRequest.LookupNumberFieldKey,
+                                           paymentInfoRequest.ValueFieldKey);
+
+                    case CrmObjectTypes.ReturnSaleInvoice:
+                        return await GetReturnSaleInvoiceInfo(paymentInfoRequest.CustomerRequest,
+                                         paymentInfoRequest.BillableObjectTypeKey,
+                                         paymentInfoRequest.BillableObjectNumber,
+                                         paymentInfoRequest.LookupNumberFieldKey,
+                                         paymentInfoRequest.ValueFieldKey);
+
+                    case CrmObjectTypes.PurchaseQuote:
+                        return await GetPurchaseQuoteInfo(paymentInfoRequest.CustomerRequest,
+                                        paymentInfoRequest.BillableObjectTypeKey,
+                                        paymentInfoRequest.BillableObjectNumber,
+                                        paymentInfoRequest.LookupNumberFieldKey,
+                                        paymentInfoRequest.ValueFieldKey);
+
+                    case CrmObjectTypes.Payment:
+                        return await GetPaymentResultInfo(paymentInfoRequest.CustomerRequest,
+                                       paymentInfoRequest.BillableObjectTypeKey,
+                                       paymentInfoRequest.BillableObjectNumber,
+                                       paymentInfoRequest.LookupNumberFieldKey,
+                                       paymentInfoRequest.ValueFieldKey);
+
                 }
             }
             catch (Exception ex)
@@ -1135,82 +587,424 @@ namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
 
             return null;
         }
-        public async Task<SendPaymentLinkToUserResponse> SendPaymentLinkToUser(SendPaymentLinkToUserRequest sendPaymentLinkToUserRequest)
+        public async Task<List<CrmObjectTypeResponse>> GetBillableObjectTypes()
         {
-            SendPaymentLinkToUserResponse response = new SendPaymentLinkToUserResponse();
-            response.Message = string.Empty;
+            var billableTypes = new HashSet<CrmObjectTypes>
+            {
+                CrmObjectTypes.Invoice,
+                CrmObjectTypes.Quote,
+                CrmObjectTypes.Receipt,
+                CrmObjectTypes.Contract,
+                CrmObjectTypes.PurchaseInvoice,
+                CrmObjectTypes.ReturnPurchaseInvoice,
+                CrmObjectTypes.ReturnSaleInvoice,
+                CrmObjectTypes.PurchaseQuote,
+                CrmObjectTypes.Payment
+            };
+
             try
             {
-                var paymentLinkInfo = new PaymentLinkInfo()
+                const int pageSize = 50;
+                var types = new List<CrmObjectTypeResponse>();
+                var fetchedCount = 0;
+
+                for (var pageNumber = 1; ; pageNumber++)
                 {
-                    IdentityId = new Guid(sendPaymentLinkToUserRequest.PaymentInfo.IdentityId),
-                    Amount = sendPaymentLinkToUserRequest.PaymentInfo.Amount,
-                    ExpireAfterDays = 7,
-                    Description = string.Empty,
-                    MoneyAccountUserKey = sendPaymentLinkToUserRequest.MoneyAccountUserKey,
-                    MobilePhoneNumber = sendPaymentLinkToUserRequest.MobileNumber,
-                    //PaymentTypeUserKey=
-                };
-                using (var epayChannel = CreateEpayClient())
-                {
-                    var paymentLinkInfoResult = epayChannel.CreatePaymentLink(_passwordFlow.UserName, _passwordFlow.Password, paymentLinkInfo);
-                    _logger.LogDebug("SendPaymentLinkToUser, paymentLinkInfoResult:{@paymentLinkInfoResult}", paymentLinkInfoResult);
-                    if (paymentLinkInfoResult.Success)
-                    {
-                        response.IsSuccess = true;
-                        return await Task.FromResult(response);
-                    }
-                    else
-                    {
-                        response.IsSuccess = false;
-                        response.Message = paymentLinkInfoResult.Message;
-                    }
+                    var page = await _abrPlusClient.General.CrmObjectTypeApiClientApi.CrmObjectTypeApi_SearchAsync(
+                        new CrmObjectTypeSearchRequestVM { PageNumber = pageNumber, PageSize = pageSize });
+
+                    if (page?.Items == null || page.Items.Count == 0)
+                        return fetchedCount == 0 ? null : types;
+
+                    types.AddRange(page.Items
+                        .Where(item => billableTypes.Contains((CrmObjectTypes)item.CrmOjectTypeIndex) &&
+                                       !string.IsNullOrEmpty(item.Code))
+                        .Select(item => new CrmObjectTypeResponse { Key = item.Code, Name = item.Name }));
+
+                    fetchedCount += page.Items.Count;
+                    if (fetchedCount >= page.TotalCount)
+                        return types;
                 }
             }
             catch (Exception ex)
             {
-                response.IsSuccess = false;
-                response.Message = ex.Message;
-                _logger.LogError(ex, "Error in SendPaymentLinkToUser. paymentInfo:{@paymentInfo}, mobileNumber:{@mobileNumber}, moneyAccountUserKey{@moneyAccountUserKey}", sendPaymentLinkToUserRequest.PaymentInfo, sendPaymentLinkToUserRequest.MobileNumber, sendPaymentLinkToUserRequest.MoneyAccountUserKey);
+                _logger.LogError(ex, "Error in GetBillableObjectTypes.");
+                return null;
             }
-            response.IsSuccess = false;
-            return await Task.FromResult(response);
         }
+        public async Task<List<MoneyAccountResponse>> GetMoneyAccounts()
+        {
+            try
+            {
+                var accounts = await _abrPlusClient.Common.GeneralClientApi.MoneyAccountsAsync();
+                if (accounts == null || accounts.Count == 0)
+                    return null;
+
+                return accounts
+                    .Where(account => !string.IsNullOrEmpty(account.UserKey))
+                    .Select(account => new MoneyAccountResponse
+                    {
+                        Key = account.UserKey,
+                        Name = account.Name
+                    })
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetMoneyAccounts");
+                return null;
+            }
+        }
+        public async Task<IdentityResponse> GetIdentityByCustomerInfo(CustomerRequest customerRequest)
+        {
+            try
+            {
+                if (Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+                    return await GetIdentityById(customerId);
+
+                if (!string.IsNullOrWhiteSpace(customerRequest?.CustomerNo))
+                    return await GetIdentityByCustomerNumber(new IdentityByCustomerNumberRequest
+                    {
+                        CustomerNumber = customerRequest.CustomerNo
+                    });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetIdentityByCustomerInfo. customerRequest: {@customerRequest}", customerRequest);
+            }
+
+            return null;
+        }
+        public async Task<CustomerInfoResponse> GetIdentityByPhoneNumber(IdentityByPhoneNumberRequest identityByPhoneNumberRequest)
+        {
+            var phoneNumber = identityByPhoneNumberRequest?.PhoneNumber;
+            if (string.IsNullOrWhiteSpace(phoneNumber))
+                return null;
+
+            try
+            {
+                var customer = await _abrPlusClient.General.IdentityApiClientApi
+                    .IdentityApi_GetCustomerInfoByPhoneNumberAsync(phoneNumber);
+                return customer.ToCustomerInfoResponse();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetIdentityByPhoneNumber. phoneNumber: {PhoneNumber}", phoneNumber);
+                return null;
+            }
+        }
+        public async Task<IdentityResponse> GetIdentityByCustomerNumber(IdentityByCustomerNumberRequest identityByCustomerNumberRequest)
+        {
+            var customerNumber = identityByCustomerNumberRequest?.CustomerNumber;
+            if (string.IsNullOrWhiteSpace(customerNumber))
+                return null;
+
+            try
+            {
+                var result = await _abrPlusClient.General.IdentityApiClientApi.IdentityApi_FindAsync(
+                    new CrmObjectDynamicSearchQueryVM
+                    {
+                        PageSize = 1,
+                        ShowPreviews = true,
+                        Queries = new[]
+                        {
+                            new CrmObjectFilterExpressionQueryRequest
+                            {
+                                Field = "CustomerNumber",
+                                LogicalOperator = FilterLogicalOperators.And,
+                                Operator = FilterOperators.Equals,
+                                Value = customerNumber
+                            }
+                        }
+                    });
+
+                var identity = result?.Data?.FirstOrDefault();
+                return identity.ToIdentityResponse();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetIdentityByCustomerNumber. customerNumber: {CustomerNumber}", customerNumber);
+                return null;
+            }
+        }
+        public async Task<CustomerInfoResponse> AuthenticCustomer(AuthenticateIdentityRequest userInfoByIdentityRequest)
+        {
+            if (string.IsNullOrWhiteSpace(userInfoByIdentityRequest?.CustomerNumber) ||
+                string.IsNullOrWhiteSpace(userInfoByIdentityRequest.TelephonyPassword))
+                return null;
+
+            try
+            {
+                var customer = await _abrPlusClient.General.IdentityApiClientApi
+                    .IdentityApi_GetAuthenticIdentityByCustomerNumberAndTelephonyPasswordAsync(
+                        new AuthenticIdentityRequestVM
+                        {
+                            CustomerNumber = userInfoByIdentityRequest.CustomerNumber,
+                            TelephonyPassword = userInfoByIdentityRequest.TelephonyPassword
+                        });
+
+                return customer.ToCustomerInfoResponse();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Error in AuthenticCustomer. exceptionType: {ExceptionType}", ex.GetType().Name);
+                return null;
+            }
+        }
+        public async Task<IdentityContractStatusResponse> GetIdentityContractStatus(IdentityContractStatusRequest identityHasValidContractRequest)
+        {
+            var customerId = identityHasValidContractRequest?.CustomerRequest?.CustomerId;
+            var contractKey = identityHasValidContractRequest?.ContractKey;
+            if (!Guid.TryParse(customerId, out var identityId))
+                return new IdentityContractStatusResponse { IsValid = false };
+
+            try
+            {
+                var result = await _abrPlusClient.General.ContractApiClientApi.ContractApi_FindAsync(
+                    new CrmObjectDynamicSearchQueryVM
+                    {
+                        TypeKey = contractKey,
+                        PageSize = 1,
+                        Queries = new[]
+                        {
+                            new CrmObjectFilterExpressionQueryRequest
+                            {
+                                Field = "IdentityId",
+                                LogicalOperator = FilterLogicalOperators.And,
+                                Operator = FilterOperators.Equals,
+                                Value = identityId.ToString()
+                            },
+                            new CrmObjectFilterExpressionQueryRequest
+                            {
+                                Field = "EndDate",
+                                LogicalOperator = FilterLogicalOperators.And,
+                                Operator = FilterOperators.GreaterThanOrEqual,
+                                Value = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+                            },
+                            new CrmObjectFilterExpressionQueryRequest
+                            {
+                                Field = "BillableObjectTypeIndex",
+                                LogicalOperator = FilterLogicalOperators.And,
+                                Operator = FilterOperators.Equals,
+                                Value = "2"
+                            }
+                        }
+                    });
+
+                return new IdentityContractStatusResponse { IsValid = result?.Data?.Any() == true };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetIdentityContractStatus. customerId: {CustomerId}, contractKey: {ContractKey}", customerId, contractKey);
+                return new IdentityContractStatusResponse { IsValid = false };
+            }
+        }
+        public async Task<IdentityBalanceResponse> GetIdentityBalance(CustomerRequest customerRequest)
+        {
+            if (!Guid.TryParse(customerRequest?.CustomerId, out var customerId))
+                return null;
+
+            try
+            {
+                var identity = await _abrPlusClient.General.IdentityApiClientApi.IdentityApi_GetAsync(
+                    new IdentityGetRequestVM { Id = customerId });
+
+                if (identity?.Balance is decimal balance && balance < 0)
+                    return new IdentityBalanceResponse { Balance = Math.Abs(balance) };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetIdentityBalance. customerRequest: {@customerRequest}", customerRequest);
+            }
+
+            return null;
+        }
+        public async Task<CardtableResponse> GetCardtable(CardtableRequest cardtableRequest)
+        {
+            if (!Guid.TryParse(cardtableRequest?.IdentityId, out var identityId))
+                return null;
+
+            try
+            {
+                var items = await _abrPlusClient.CrmObject.InboxClientApi.InboxAsync(
+                    cardtableRequest.CrmObjectTypeKey, identityId, pageSize: 1);
+
+                return new CardtableResponse
+                {
+                    TotalItemsCount = items?.Count ?? 0,
+                    CardtableItems = items?.Select(item => item.ToCardtableItemResponse(identityId)).ToArray()
+                        ?? Array.Empty<CardtableItemResponse>()
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetCardtable. crmObjectTypeKey: {CrmObjectTypeKey}, identityId: {IdentityId}",
+                    cardtableRequest.CrmObjectTypeKey, identityId);
+                return null;
+            }
+        }
+
+        public async Task<BillableObjectTypePropsResponse> GetBillableObjectTypeProps(BillableObjectTypePropsRequest billableObjectTypePropsRequest)
+        {
+            const int textDisplayTypeIndex = 1;
+            const int numberDisplayTypeIndex = 8;
+            const int currencyDisplayTypeIndex = 9;
+
+            var response = new BillableObjectTypePropsResponse();
+            var typeKey = billableObjectTypePropsRequest?.BillableObjectTypeKey;
+            if (string.IsNullOrWhiteSpace(typeKey))
+                return response;
+
+            try
+            {
+                var result = await _abrPlusClient.General.CrmObjectTypeApiClientApi.CrmObjectTypeApi_SearchAsync(
+                    new CrmObjectTypeSearchRequestVM { Code = typeKey });
+
+                var objectType = result?.Items?.FirstOrDefault(item =>
+                    string.Equals(item.Code, typeKey, StringComparison.OrdinalIgnoreCase));
+                var propertyGroup = objectType?.Groups?.OrderBy(group => group.Index).FirstOrDefault();
+                if (propertyGroup == null || objectType.Properties == null)
+                    return response;
+
+                response.CRMObjectTypes = objectType.Properties
+                    .Where(property => property.PropertyGroupId == propertyGroup.Id &&
+                        (property.PropertyDisplayTypeIndex == textDisplayTypeIndex ||
+                         property.PropertyDisplayTypeIndex == numberDisplayTypeIndex ||
+                         property.PropertyDisplayTypeIndex == currencyDisplayTypeIndex))
+                    .Select(property => new CrmObjectTypeResponse { Key = property.UserKey, Name = property.Name })
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetBillableObjectTypeProps. billableObjectTypeKey: {BillableObjectTypeKey}", typeKey);
+            }
+
+            return response;
+        }
+        public async Task<CreateInvoiceResponse> CreateInvoice(CreateSalesInvoiceRequest createSalesInvoiceRequest)
+        {
+            var result = await _abrPlusClient.General.SalesInvoiceApiClientApi.SalesInvoiceApi_CreateAsync(
+                createSalesInvoiceRequest.ToVm());
+            return new CreateInvoiceResponse { InvoiceId = result.CrmId.ToString() };
+        }
+        public async Task<SendPaymentLinkToUserResponse> SendPaymentLinkToUser(SendPaymentLinkToUserRequest sendPaymentLinkToUserRequest)
+        {
+            try
+            {
+                var result = await _abrPlusClient.General.PaymentLinkApiClientApi.PaymentLinkApi_CreateAsync(
+                    new CreatePaymentLinkVM
+                    {
+                        IdentityId = Guid.Parse(sendPaymentLinkToUserRequest.PaymentInfo.IdentityId),
+                        Amount = sendPaymentLinkToUserRequest.PaymentInfo.Amount,
+                        ExpireAfterDays = 7,
+                        Description = string.Empty,
+                        MoneyAccountUserKey = sendPaymentLinkToUserRequest.MoneyAccountUserKey,
+                        MobilePhoneNumber = sendPaymentLinkToUserRequest.MobileNumber
+                    });
+
+                return new SendPaymentLinkToUserResponse
+                {
+                    IsSuccess = result.IsSuccess,
+                    Message = result.IsSuccess ? string.Empty : result.Message
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in SendPaymentLinkToUser. moneyAccountUserKey: {MoneyAccountUserKey}",
+                    sendPaymentLinkToUserRequest?.MoneyAccountUserKey);
+
+                return new SendPaymentLinkToUserResponse { IsSuccess = false, Message = ex.Message };
+            }
+        }
+
+        public async Task<List<UserExtensionResponse>> GetUserExtensions(UserExtensionRequest userExtenstionsRequest)
+        {
+            if (userExtenstionsRequest == null)
+                return null;
+
+            try
+            {
+                var extensions = await _abrPlusClient.Call.CRMClientApi.GetUserExtensionsAsync(
+                    userExtenstionsRequest.TelephonySystemKey, userExtenstionsRequest.Username);
+
+                return extensions?.Select(extension => new UserExtensionResponse { Extension = extension.Code }).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetUserExtensions. username: {Username}", userExtenstionsRequest.Username);
+                return null;
+            }
+        }
+        public async Task<UserExtensionResponse> GetUserDefaultExtension(UserExtensionRequest userExtensionRequest)
+        {
+            if (userExtensionRequest == null)
+                return null;
+
+            try
+            {
+                var extension = await _abrPlusClient.Call.CRMClientApi.GetUserDefaultExtensionAsync(
+                    userExtensionRequest.TelephonySystemKey, userExtensionRequest.Username);
+
+                return extension == null ? null : new UserExtensionResponse { Extension = extension.Code };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetUserDefaultExtension. username: {Username}, telephonySystemKey: {TelephonySystemKey}",
+                    userExtensionRequest.Username, userExtensionRequest.TelephonySystemKey);
+                return null;
+            }
+        }
+        public async Task<UserExtensionResponse> GetUserManagerExtension(UserManagerByExtensionRequest userManagerByExtensionRequest)
+        {
+            if (userManagerByExtensionRequest == null)
+                return null;
+
+            try
+            {
+                var extensions = await _abrPlusClient.Call.CRMClientApi.GetUserHelperExtensionByAsync(
+                    userManagerByExtensionRequest.TsKey, userManagerByExtensionRequest.UserExtenstion);
+
+                var extension = extensions?.FirstOrDefault();
+                return extension == null ? null : new UserExtensionResponse { Extension = extension.Code };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetUserManagerExtension. telephonySystemKey: {TelephonySystemKey}, extension: {Extension}",
+                    userManagerByExtensionRequest.TsKey, userManagerByExtensionRequest.UserExtenstion);
+                return null;
+            }
+        }
+
+
+        public async Task<SubmitQueueOperatorVotingResponse> SubmitQueueOperatorVoting(SubmitQueueOperatorVotingRequest submitQueueOperatorVotingRequest)
+        {
+            var formId = await SaveVotingForm(
+                submitQueueOperatorVotingRequest.VotingFormCode,
+                submitQueueOperatorVotingRequest.VotingQuestionCode,
+                submitQueueOperatorVotingRequest.CallId,
+                "QueueOperatorVoting",
+                submitQueueOperatorVotingRequest.CustomerId,
+                submitQueueOperatorVotingRequest.Input);
+
+            return new SubmitQueueOperatorVotingResponse { Id = formId.ToString() };
+        }
+        public async Task<SubmitVotingResponse> SubmitVoting(SubmitVotingRequest submitVotingRequest)
+        {
+            var formId = await SaveVotingForm(
+                submitVotingRequest.VotingFormCode,
+                submitVotingRequest.VotingQuestionCode,
+                submitVotingRequest.CallId,
+                "Voting",
+                submitVotingRequest.CustomerId,
+                submitVotingRequest.Input);
+
+            return new SubmitVotingResponse { Id = formId.ToString() };
+        }
+
+
         public void Dispose()
         {
 
-        }
-
-        public Task<SubmitQueueOperatorVotingResponse> SubmitQueueOperatorVoting(SubmitQueueOperatorVotingRequest submitQueueOperatorVotingRequest)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task<SubmitVotingResponse> SubmitVoting(SubmitVotingRequest submitVotingRequest)
-        {
-            throw new NotImplementedException();
-        }
-
-        protected IPgClient MyIPgClient
-        {
-            get
-            {
-                if (_pgClient == null || _nextClientCreateDate < DateTime.Now)
-                {
-                    _pgClient = Create(_host, _passwordFlow.UserName, _passwordFlow.Password);
-                    _nextClientCreateDate = DateTime.Now.AddHours(1);
-                }
-
-                return _pgClient;
-            }
-        }
-        private IPgClient Create(string endPointAddress, string userName, string password)
-        {
-            return new PgClientFactory().Create(endPointAddress, new PgCredentials()
-            {
-                Username = userName,
-                Password = password
-            });
         }
     }
 }

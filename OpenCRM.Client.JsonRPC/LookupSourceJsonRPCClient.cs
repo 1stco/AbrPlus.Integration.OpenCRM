@@ -101,10 +101,10 @@ namespace AbrPlus.Integration.OpenCRM.Client.JsonRPC
                 CancellationToken.None);
         }
 
-        public Task<IdentityResponse> GetIdentityByPhoneNumber(
+        public Task<CustomerInfoResponse> GetIdentityByPhoneNumber(
             IdentityByPhoneNumberRequest identityByPhoneNumberRequest)
         {
-            return SendAsync<IdentityByPhoneNumberRequest, IdentityResponse>(
+            return SendAsync<IdentityByPhoneNumberRequest, CustomerInfoResponse>(
                 "identity",
                 "findByPhoneNumber",
                 identityByPhoneNumberRequest,
@@ -148,9 +148,9 @@ namespace AbrPlus.Integration.OpenCRM.Client.JsonRPC
                 CancellationToken.None);
         }
 
-        public Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest)
+        public Task<CustomerInfoResponse> AuthenticCustomer(AuthenticateIdentityRequest userInfoByIdentityRequest)
         {
-            return SendAsync<AuthenticateIdentityRequest, AuthenticatedIdentityResponse>(
+            return SendAsync<AuthenticateIdentityRequest, CustomerInfoResponse>(
                 "user",
                 "userInfoByIdentityId",
                 userInfoByIdentityRequest,

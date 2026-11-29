@@ -9,12 +9,12 @@ namespace AbrPlus.Integration.OpenCRM
     public interface ILookupSourceApi : ICallStoreApi
     {
         Task<IdentityResponse> GetIdentityByCustomerInfo(CustomerRequest customerRequest);
-        Task<IdentityResponse> GetIdentityByPhoneNumber(IdentityByPhoneNumberRequest identityByPhoneNumberRequest);
+        Task<CustomerInfoResponse> GetIdentityByPhoneNumber(IdentityByPhoneNumberRequest identityByPhoneNumberRequest);
         Task<IdentityResponse> GetIdentityByCustomerNumber(IdentityByCustomerNumberRequest identityByCustomerNumberRequest);
 
         Task<IdentityContractStatusResponse> GetIdentityContractStatus(IdentityContractStatusRequest identityHasValidContractRequest);
 
-        Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest);
+        Task<CustomerInfoResponse> AuthenticCustomer(AuthenticateIdentityRequest userInfoByIdentityRequest);
         Task<List<UserExtensionResponse>> GetUserExtensions(UserExtensionRequest userExtensionRequest);
         Task<UserExtensionResponse> GetUserDefaultExtension(UserExtensionRequest userExtensionRequest);
         Task<UserExtensionResponse> GetUserManagerExtension(UserManagerByExtensionRequest userManagerByExtensionRequest);

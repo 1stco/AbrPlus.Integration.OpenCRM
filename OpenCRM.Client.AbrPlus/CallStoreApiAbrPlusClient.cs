@@ -16,28 +16,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
         private readonly AbrPlusClient _abrPlusClient;
         private readonly string _baseUrl;
 
-        public CallStoreApiAbrPlusClient(string callStoreId, string callStoreName, string baseUrl, PasswordFlowAutorize passwordFlow, ILoggerFactory loggerFactory)
-        {
-            CallStoreId = callStoreId;
-            CallStoreName = callStoreName;
-            _baseUrl = baseUrl;
-            _abrPlusClient = new AbrPlusClient(baseUrl, passwordFlow, loggerFactory);
-        }
-        public CallStoreApiAbrPlusClient(string callStoreId, string callStoreName, string baseUrl, BearerAuthorize auth, ILoggerFactory loggerFactory)
-        {
-            CallStoreId = callStoreId;
-            CallStoreName = callStoreName;
-            _baseUrl = baseUrl;
-            _abrPlusClient = new AbrPlusClient(baseUrl, auth, loggerFactory);
-        }
         public CallStoreApiAbrPlusClient(string callStoreId, string callStoreName, string baseUrl, ApiKeyAuthorize auth, ILoggerFactory loggerFactory)
-        {
-            CallStoreId = callStoreId;
-            CallStoreName = callStoreName;
-            _baseUrl = baseUrl;
-            _abrPlusClient = new AbrPlusClient(baseUrl, auth, loggerFactory);
-        }
-        public CallStoreApiAbrPlusClient(string callStoreId, string callStoreName, string baseUrl, BasicAuthorize auth, ILoggerFactory loggerFactory)
         {
             CallStoreId = callStoreId;
             CallStoreName = callStoreName;

@@ -1,4 +1,4 @@
-﻿using AbrPlus.Integration.OpenCRM.Client.PayamGostar.Helper;
+﻿using AbrPlus.Integration.OpenCRM.Client.PayamGostar.Mapper;
 using AbrPlus.Integration.OpenCRM.Requests;
 using AbrPlus.Integration.OpenCRM.Responses;
 using Microsoft.Extensions.Logging;
@@ -740,13 +740,13 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
             _logger.LogDebug("GetIdentityByCustomerInfo result is null. {@customerRequest}", customerRequest);
             return null;
         }
-        public async Task<IdentityResponse> GetIdentityByPhoneNumber(IdentityByPhoneNumberRequest identityByPhoneNumberRequest)
+        public async Task<CustomerInfoResponse> GetIdentityByPhoneNumber(IdentityByPhoneNumberRequest identityByPhoneNumberRequest)
         {
             try
             {
                 using (var identityChannel = CreateIdentityClient())
                 {
-                    return await Task.FromResult(identityChannel.FindIdentityByPhoneNumber(_username, _password, identityByPhoneNumberRequest.PhoneNumber).IdentityInfo.ToDto());
+                    return await Task.FromResult(identityChannel.FindIdentityByPhoneNumber(_username, _password, identityByPhoneNumberRequest.PhoneNumber).IdentityInfo.ToCustomerInfoResponse());
                 }
             }
             catch (Exception ex)
@@ -1187,7 +1187,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
             response.IsSuccess = false;
             return await Task.FromResult(response);
         }
-        public async Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest)
+        public async Task<CustomerInfoResponse> AuthenticCustomer(AuthenticateIdentityRequest userInfoByIdentityRequest)
         {
             try
             {
@@ -1211,7 +1211,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
                                 var userInfo = userChannel.GetUserByIdentityId(_username, _password, result.IdentityInfo.CrmId.Value);
                                 if (userInfo.TelephonyPassword == userInfoByIdentityRequest.TelephonyPassword)
                                 {
-                                    return new AuthenticatedIdentityResponse { CustomerNumber = userInfoByIdentityRequest.CustomerNumber, Id = result.IdentityInfo.CrmId.ToStringSafe(), NickName = result.IdentityInfo.NickName };
+                                    return new CustomerInfoResponse { CustomerNumber = userInfoByIdentityRequest.CustomerNumber, Id = result.IdentityInfo.CrmId.ToStringSafe(), NickName = result.IdentityInfo.NickName };
                                 }
                             }
                         }

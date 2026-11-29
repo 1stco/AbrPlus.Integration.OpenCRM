@@ -1,7 +1,6 @@
 ﻿using AbrPlus.Integration.OpenCRM.Requests;
 using AbrPlus.Integration.OpenCRM.Responses;
 using Refit;
-using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -24,20 +23,20 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
         Task<CardtableResponse> GetCardtable([Query] CardtableRequest cardtableRequest);
         [Get("/user/defaultExtension")]
         Task<UserExtensionResponse> GetUserDefaultExtension([Query] UserExtensionRequest userExtensionRequest);
-        [Get("/user/AuthenticIdentityByCustomerNumberAndTelephonyPassword")]
-        Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword([Body] AuthenticateIdentityRequest userInfoByIdentityRequest);
-        [Get("/user/userExtensions")]
+        [Get("/user/AuthenticateIdentityByCustomerNumberAndTelephonyPassword")]
+        Task<CustomerInfoResponse> AuthenticateIdentityByCustomerNumberAndTelephonyPassword([Body] AuthenticateIdentityRequest userInfoByIdentityRequest);
+        [Get("/user/Extensions")]
         Task<List<UserExtensionResponse>> GetUserExtensions([Query] UserExtensionRequest userExtenstionsRequest);
-        [Get("/user/userManagerExtension")]
+        [Get("/user/ManagerExtension")]
         Task<UserExtensionResponse> GetUserManagerExtension([Query] UserManagerByExtensionRequest userManagerByExtensionRequest);
 
 
         [Get("/identity/findByCustomerInfo")]
-        Task<IdentityResponse> GetIdentityByCustomerInfo([Query] CustomerRequest customerRequest);
+        Task<IdentityResponse> FindByCustomerInfo([Query] CustomerRequest customerRequest);
         [Get("/identity/findByPhoneNumber")]
-        Task<IdentityResponse> GetIdentityByPhoneNumber([Query] IdentityByPhoneNumberRequest identityByPhoneNumberRequest);
+        Task<CustomerInfoResponse> FindByPhoneNumber([Query] IdentityByPhoneNumberRequest identityByPhoneNumberRequest);
         [Get("/identity/findByCustomerNumber")]
-        Task<IdentityResponse> GetIdentityByCustomerNumber([Query] IdentityByCustomerNumberRequest identityByCustomerNumberRequest);
+        Task<IdentityResponse> FindByCustomerNumber([Query] IdentityByCustomerNumberRequest identityByCustomerNumberRequest);
         [Get("/identity/balance")]
         Task<IdentityBalanceResponse> GetIdentityBalance([Query] CustomerRequest customerRequest);
 

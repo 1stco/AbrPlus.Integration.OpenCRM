@@ -7,9 +7,9 @@
     <Company>AbrPlus</Company>
     <Authors>AbrPlus</Authors>
     <Owners>AbrPlus</Owners>
-    <Version>1.0.27</Version>
-    <AssemblyVersion>1.0.27</AssemblyVersion>
-    <FileVersion>1.0.27</FileVersion>
+    <Version>1.0.30</Version>
+    <AssemblyVersion>1.0.30</AssemblyVersion>
+    <FileVersion>1.0.30</FileVersion>
     <Description>Copyright © AbrPlus 2027</Description>
     <RepositoryUrl>https://github.com/1stco/AbrPlus.Integration.OpenCRM</RepositoryUrl>
     <Description>REST client for AbrPlus OpenCRM contracts</Description>
@@ -23,11 +23,11 @@
   
   <ItemGroup>
     <PackageReference Include="Refit" Version="8.0.0" />
-    <PackageReference Include="AbrPlus.Platform.Client" Version="1.1.28" />
+    <PackageReference Include="AbrPlus.Platform.Client" Version="1.1.30" />
   </ItemGroup>
 
   <ItemGroup>
-	  <PackageReference Include="AbrPlus.Integration.OpenCRM" Version="1.0.29" />
+	  <PackageReference Include="AbrPlus.Integration.OpenCRM" Version="1.0.30" />
   </ItemGroup>
 
 </Project>

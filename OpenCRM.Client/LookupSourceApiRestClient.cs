@@ -87,7 +87,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             using (var client = CreateClient())
             {
                 var api = RestService.For<ILookupSourceApiRestClient>(client);
-                return await api.GetIdentityByCustomerInfo(customerRequest);
+                return await api.FindByCustomerInfo(customerRequest);
             }
         }
 
@@ -97,16 +97,16 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             using (var client = CreateClient())
             {
                 var api = RestService.For<ILookupSourceApiRestClient>(client);
-                return await api.GetIdentityByCustomerNumber(identityByCustomerNumberRequest);
+                return await api.FindByCustomerNumber(identityByCustomerNumberRequest);
             }
         }
 
-        public async Task<IdentityResponse> GetIdentityByPhoneNumber(IdentityByPhoneNumberRequest identityByPhoneNumberRequest)
+        public async Task<CustomerInfoResponse> GetIdentityByPhoneNumber(IdentityByPhoneNumberRequest identityByPhoneNumberRequest)
         {
             using (var client = CreateClient())
             {
                 var api = RestService.For<ILookupSourceApiRestClient>(client);
-                return await api.GetIdentityByPhoneNumber(identityByPhoneNumberRequest);
+                return await api.FindByPhoneNumber(identityByPhoneNumberRequest);
             }
         }
 
@@ -146,12 +146,12 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             }
         }
 
-        public async Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest)
+        public async Task<CustomerInfoResponse> AuthenticCustomer(AuthenticateIdentityRequest userInfoByIdentityRequest)
         {
             using (var client = CreateClient())
             {
                 var api = RestService.For<ILookupSourceApiRestClient>(client);
-                return await api.AuthenticIdentityByCustomerNumberAndTelephonyPassword(userInfoByIdentityRequest);
+                return await api.AuthenticateIdentityByCustomerNumberAndTelephonyPassword(userInfoByIdentityRequest);
             }
         }
 
