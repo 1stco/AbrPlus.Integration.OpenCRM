@@ -25,7 +25,16 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
         [Get("/call/callerIdName")]
         Task<string> GetCallerIdName(string phoneNumber);
 
-        [Get("/call/profileUrlFormat")]
-        Task<string> GetProfileUrlFormat();
+        [Get("/call/GetProfileViewUrl")]
+        Task<string> GetProfileViewUrl(string profileId);
+
+        [Get("/call/GetNewProfileUrl")]
+        Task<string> GetNewProfileUrl(string phoneNumber);
+
+        [Get("/call/GetAddToExistingProfileUrl")]
+        Task<string> GetAddToExistingProfileUrl(string phoneNumber);
+
+        [Get("/call/GetNewCrmObjectUrl")]
+        Task<string> GetNewCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest);
     }
 }

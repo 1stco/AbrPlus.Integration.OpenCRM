@@ -14,6 +14,7 @@ using PgInvoiceService;
 using PgMoneyAccountService;
 using PgPaymentService;
 using PgUserService;
+using SeptaKit.Extensions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -643,7 +644,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
                 return paymentResponse;
             }
         }
-        public async Task<BillableObjectTypesResponse> GetBillableObjectTypes()
+        public async Task<List<CrmObjectTypeResponse>> GetBillableObjectTypes()
         {
             try
             {
@@ -669,14 +670,11 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
                                                                   x.UserKey != "");
                         if (lstBillableObjects != null)
                         {
-                            return await Task.FromResult(new BillableObjectTypesResponse
+                            return await Task.FromResult(lstBillableObjects.Select(x => new CrmObjectTypeResponse
                             {
-                                CRMObjectTypes = lstBillableObjects.Select(x => new CrmObjectTypeResponse
-                                {
-                                    Key = x.UserKey,
-                                    Name = x.Name
-                                }).ToList()
-                            });
+                                Key = x.UserKey,
+                                Name = x.Name
+                            }).ToList());
                         }
                     }
                 }
@@ -688,7 +686,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
 
             return null;
         }
-        public async Task<MoneyAccountsResponse> GetMoneyAccounts()
+        public async Task<List<MoneyAccountResponse>> GetMoneyAccounts()
         {
             try
             {
@@ -700,14 +698,11 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
                         var lstmoneyAccounts = moneyAccountListInfo.Items.Where(x => x.UserKey != "");
                         if (lstmoneyAccounts != null)
                         {
-                            return await Task.FromResult(new MoneyAccountsResponse
+                            return await Task.FromResult(lstmoneyAccounts.Select(x => new MoneyAccountResponse
                             {
-                                MoneyAccounts = lstmoneyAccounts.Select(x => new MoneyAccountResponse
-                                {
-                                    Key = x.UserKey,
-                                    Name = x.Name
-                                }).ToList()
-                            });
+                                Key = x.UserKey,
+                                Name = x.Name
+                            }).ToList());
                         }
 
                     }
@@ -834,24 +829,8 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
             _logger.LogDebug("IdentityHasValidContract result is false. customerInfo:{@customerInfo}, contractKey:{@contractKey}", identityHasValidContractRequest.CustomerRequest, identityHasValidContractRequest.ContractKey);
             return await Task.FromResult(new IdentityContractStatusResponse { IsValid = false });
         }
-        public async Task<UserResponse> GetUserInfoByIdentityId(UserInfoByIdentityRequest userInfoByIdentityRequest)
-        {
-            try
-            {
-                using (var userChannel = CreateUserClient())
-                {
-                    return await Task.FromResult(userChannel.GetUserByIdentityId(_username, _password, new Guid(userInfoByIdentityRequest.IdentityId)).ToDto());
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in GetUserInfoByIdentityInfo. identityId: {identityId}", userInfoByIdentityRequest.IdentityId);
-            }
 
-            _logger.LogDebug("GetUserInfoByIdentityInfo, GetUserByIdentityId result is null. {identityId}", userInfoByIdentityRequest.IdentityId);
-            return null;
-        }
-        public async Task<UserTelephonySystemResponse> GetUserExtensions(UserExtensionsRequest userExtenstionsRequest)
+        public async Task<List<UserExtensionResponse>> GetUserExtensions(UserExtensionRequest userExtenstionsRequest)
         {
             _logger.LogDebug($"GetUserExtensions. username:{userExtenstionsRequest.Username}");
 
@@ -859,7 +838,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
             {
                 using (var userChannel = CreateUserClient())
                 {
-                    return await Task.FromResult(userChannel.GetUserExtensions(_username, _password, userExtenstionsRequest.Username).ToDto());
+                    return await Task.FromResult(userChannel.GetUserExtensions(_username, _password, userExtenstionsRequest.Username)?.TelephonySystems?.FirstOrDefault(x => x.Key == userExtenstionsRequest.TelephonySystemKey)?.Extensions.Select(e => e.ToDto()).ToList());
                 }
             }
             catch (Exception ex)
@@ -917,7 +896,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
         }
         public async Task<UserExtensionResponse> GetUserManagerExtension(UserManagerByExtensionRequest userManagerByExtensionRequest)
         {
-            _logger.LogDebug($"GetUserManagerExtension. {nameof(userManagerByExtensionRequest.TsId)}:{userManagerByExtensionRequest.TsId}, {nameof(userManagerByExtensionRequest.UserExtenstion)}:{userManagerByExtensionRequest.UserExtenstion}");
+            _logger.LogDebug($"GetUserManagerExtension. {nameof(userManagerByExtensionRequest.TsKey)}:{userManagerByExtensionRequest.TsKey}, {nameof(userManagerByExtensionRequest.UserExtenstion)}:{userManagerByExtensionRequest.UserExtenstion}");
 
             try
             {
@@ -935,7 +914,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
                 _logger.LogError(ex, $"GetUserManagerExtension. {nameof(userManagerByExtensionRequest.UserExtenstion)}:{userManagerByExtensionRequest.UserExtenstion}");
             }
 
-            _logger.LogDebug($"GetUserManagerExtension result is null. {nameof(userManagerByExtensionRequest.TsId)}:{userManagerByExtensionRequest.TsId}, {nameof(userManagerByExtensionRequest.UserExtenstion)}:{userManagerByExtensionRequest.UserExtenstion}");
+            _logger.LogDebug($"GetUserManagerExtension result is null. {nameof(userManagerByExtensionRequest.TsKey)}:{userManagerByExtensionRequest.TsKey}, {nameof(userManagerByExtensionRequest.UserExtenstion)}:{userManagerByExtensionRequest.UserExtenstion}");
             return null;
         }
         public async Task<IdentityBalanceResponse> GetIdentityBalance(CustomerRequest customerRequest)
@@ -1208,9 +1187,44 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar
             response.IsSuccess = false;
             return await Task.FromResult(response);
         }
-        public Task<CrmObjectUrlResponse> GetCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest)
+        public async Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest)
         {
-            throw new NotImplementedException();
+            try
+            {
+                using (var identityChannel = CreateIdentityClient())
+                {
+                    var result = identityChannel.SearchIdentity(_username, _password, string.Empty,
+                        $"CustomerNumber==\"{userInfoByIdentityRequest.CustomerNumber}\"");
+                    if (result.Success)
+                    {
+                        if (result.IdentityInfoList.Length == 0)
+                        {
+                            _logger.LogDebug($"GetIdentityByCustomerNumber, SearchIdentity result is success but identityInfoList is empty." +
+                                $" {nameof(userInfoByIdentityRequest.CustomerNumber)}:{userInfoByIdentityRequest.CustomerNumber}");
+                            return null;
+                        }
+                        else
+                        {
+
+                            using (var userChannel = CreateUserClient())
+                            {
+                                var userInfo = userChannel.GetUserByIdentityId(_username, _password, result.IdentityInfo.CrmId.Value);
+                                if (userInfo.TelephonyPassword == userInfoByIdentityRequest.TelephonyPassword)
+                                {
+                                    return new AuthenticatedIdentityResponse { CustomerNumber = userInfoByIdentityRequest.CustomerNumber, Id = result.IdentityInfo.CrmId.ToStringSafe(), NickName = result.IdentityInfo.NickName };
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in GetUserInfoByIdentityInfo. CustomerNumber: {CustomerNumber}", userInfoByIdentityRequest.CustomerNumber);
+            }
+
+            _logger.LogDebug("GetUserInfoByIdentityInfo, GetUserByCustomerNumber result is null. {CustomerNumber}", userInfoByIdentityRequest.CustomerNumber);
+            return null;
         }
         public void Dispose()
         {

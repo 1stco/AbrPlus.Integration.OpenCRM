@@ -2,16 +2,17 @@
 using AbrPlus.Integration.OpenCRM.Responses;
 using Refit;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace AbrPlus.Integration.OpenCRM.Client.REST
 {
-    public interface ILookupSourceApiRestClient : ICallStoreApiRestClient
+    public interface ILookupSourceApiRestClient
     {
         [Get("/financial/moneyAccounts")]
-        Task<MoneyAccountsResponse> GetMoneyAccounts();
+        Task<List<MoneyAccountResponse>> GetMoneyAccounts();
         [Get("/financial/billableObjectTypes")]
-        Task<BillableObjectTypesResponse> GetBillableObjectTypes();
+        Task<List<CrmObjectTypeResponse>> GetBillableObjectTypes();
         [Get("/financial/billableObjectTypeProps")]
         Task<BillableObjectTypePropsResponse> GetBillableObjectTypeProps([Query] BillableObjectTypePropsRequest billableObjectTypePropsRequest);
         [Get("/financial/paymentInfo")]
@@ -19,19 +20,14 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
         [Post("/financial/sendPaymentLinkToUser")]
         Task<SendPaymentLinkToUserResponse> SendPaymentLinkToUser([Body] SendPaymentLinkToUserRequest sendPaymentLinkToUserRequest);
 
-
-        [Get("/general/findCrmObjectUrl")]
-        Task<CrmObjectUrlResponse> GetCrmObjectUrl([Query] CrmObjectUrlRequest crmObjectUrlRequest);
-
-
         [Get("/user/cardtable")]
         Task<CardtableResponse> GetCardtable([Query] CardtableRequest cardtableRequest);
         [Get("/user/defaultExtension")]
         Task<UserExtensionResponse> GetUserDefaultExtension([Query] UserExtensionRequest userExtensionRequest);
-        [Get("/user/userInfoByIdentityId")]
-        Task<UserResponse> GetUserInfoByIdentityId([Query] UserInfoByIdentityRequest userInfoByIdentityRequest);
+        [Get("/user/AuthenticIdentityByCustomerNumberAndTelephonyPassword")]
+        Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword([Body] AuthenticateIdentityRequest userInfoByIdentityRequest);
         [Get("/user/userExtensions")]
-        Task<UserTelephonySystemResponse> GetUserExtensions([Query] UserExtensionsRequest userExtenstionsRequest);
+        Task<List<UserExtensionResponse>> GetUserExtensions([Query] UserExtensionRequest userExtenstionsRequest);
         [Get("/user/userManagerExtension")]
         Task<UserExtensionResponse> GetUserManagerExtension([Query] UserManagerByExtensionRequest userManagerByExtensionRequest);
 

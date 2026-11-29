@@ -126,12 +126,40 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             }
         }
 
-        public async Task<string> GetProfileUrlFormat()
+
+        public async Task<string> GetProfileViewUrl(string profileId)
         {
             using (var client = CreateClient())
             {
                 var api = RestService.For<ICallStoreApiRestClient>(client);
-                return await api.GetProfileUrlFormat();
+                return await api.GetProfileViewUrl(profileId);
+            }
+        }
+
+        public async Task<string> GetNewProfileUrl(string phoneNumber)
+        {
+            using (var client = CreateClient())
+            {
+                var api = RestService.For<ICallStoreApiRestClient>(client);
+                return await api.GetNewProfileUrl(phoneNumber);
+            }
+        }
+
+        public async Task<string> GetAddToExistingProfileUrl(string phoneNumber)
+        {
+            using (var client = CreateClient())
+            {
+                var api = RestService.For<ICallStoreApiRestClient>(client);
+                return await api.GetAddToExistingProfileUrl(phoneNumber);
+            }
+        }
+
+        public async Task<string> GetNewCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest)
+        {
+            using (var client = CreateClient())
+            {
+                var api = RestService.For<ICallStoreApiRestClient>(client);
+                return await api.GetNewCrmObjectUrl(crmObjectUrlRequest);
             }
         }
 

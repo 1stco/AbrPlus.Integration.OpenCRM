@@ -108,71 +108,12 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar.Helper
             };
             return toReturn;
         }
-        public static UserResponse ToDto(this UserInfo userInfo)
+
+        public static UserExtensionResponse ToDto(this TelephonySystemExtensionInfo telephonySystemExtensionInfo)
         {
-            var toReturn = new UserResponse()
+            var toReturn = new UserExtensionResponse
             {
-                Id = userInfo.Id.ToString(),
-                IdentityId = userInfo.IdentityId.ToString(),
-                Key = userInfo.UserKey,
-                NickName = userInfo.NickName,
-                TelephonyPassword = userInfo.TelephonyPassword,
-                Username = userInfo.Username,
-                UserType = (Enums.UserType?)userInfo.UserType,
-                Lines = userInfo.Lines.Select(l => l.ToDto()).ToArray(),
-                UserGroups = userInfo.UserGroups.Select(ug => ug.ToDto()).ToArray(),
-            };
-            return toReturn;
-        }
-        public static LineResponse ToDto(this LineInfo lineInfo)
-        {
-            var toReturn = new LineResponse
-            {
-                Id = lineInfo.Id.ToString(),
-                CanReceive = lineInfo.CanReceive,
-                CanSend = lineInfo.CanSend,
-                IsActive = lineInfo.IsActive,
-                IsOnline = lineInfo.IsOnline,
-                Name = lineInfo.Name,
-                MediaType = (Enums.MediaType)lineInfo.MediaType,
-            };
-            return toReturn;
-        }
-        public static UserGroupResponse ToDto(this UserGroupInfo userGroupInfo)
-        {
-            var toReturn = new UserGroupResponse
-            {
-                Id = userGroupInfo.Id.ToString(),
-                Key = userGroupInfo.UserKey,
-                GroupName = userGroupInfo.GroupName,
-            };
-            return toReturn;
-        }
-        public static UserTelephonySystemResponse ToDto(this UserTelephonySystemInfo userTelephonySystemInfo)
-        {
-            var toReturn = new UserTelephonySystemResponse()
-            {
-                TelephonySystems = Array.ConvertAll(userTelephonySystemInfo.TelephonySystems, utsi => new TelephonySystemResponse
-                {
-                    OfficeId = utsi.OfficeId.ToString(),
-                    BrevityName = utsi.BrevityName,
-                    Key = utsi.Key,
-                    Name = utsi.Name,
-                    ServerAddress = utsi.ServerAddress,
-                    Extensions = utsi.Extensions.Select(ext => ext.ToDto()).ToArray(),
-                }),
-            };
-            return toReturn;
-        }
-        public static TelephonySystemExtensionResponse ToDto(this TelephonySystemExtensionInfo telephonySystemExtensionInfo)
-        {
-            var toReturn = new TelephonySystemExtensionResponse
-            {
-                Id = telephonySystemExtensionInfo.Id.ToString(),
-                Name = telephonySystemExtensionInfo.Name,
-                TelephonySystemId = telephonySystemExtensionInfo.TelephonySystemId.ToString(),
-                Username = telephonySystemExtensionInfo.Username,
-                UserId = telephonySystemExtensionInfo.UserId.ToStringSafe()
+                Extension = telephonySystemExtensionInfo.Name
             };
             return toReturn;
         }
@@ -190,23 +131,15 @@ namespace AbrPlus.Integration.OpenCRM.Client.PayamGostar.Helper
             var toReturn = new CardtableItemResponse
             {
                 CrmObjectId = cardtableItemInfo.CrmObjectId.ToString(),
-                CrmObjectTypeId = cardtableItemInfo.CrmObjectTypeId.ToStringSafe(),
+                CrmObjectTypeName = cardtableItemInfo.CrmObjectType.ToStringSafe(),
                 EnterCardtableDate = cardtableItemInfo.EnterCardtableDate,
-                EnterCardtableDatePersian = cardtableItemInfo.EnterCardtableDatePersian,
-                HolderId = cardtableItemInfo.HolderId.ToStringSafe(),
                 HolderName = cardtableItemInfo.HolderName,
-                IdentityId = cardtableItemInfo.IdentityId.ToStringSafe(),
-                IdentityNickName = cardtableItemInfo.IdentityNickName,
-                LifePathId = cardtableItemInfo.LifePathId.ToString(),
-                ProcessInstanceId = cardtableItemInfo.ProcessInstanceId.ToString(),
-                StateId = cardtableItemInfo.StateId.ToStringSafe(),
-                StateName = cardtableItemInfo.StateName,
-                StateUserKey = cardtableItemInfo.StateUserKey,
+                ProfileId = cardtableItemInfo.IdentityId.ToStringSafe(),
+                ProfileNickName = cardtableItemInfo.IdentityNickName,
+                StageKey = cardtableItemInfo.StateUserKey,
+                StageName = cardtableItemInfo.StateName,
                 Subject = cardtableItemInfo.Subject,
-                CrmObjectType = (Enums.CrmObjectTypes?)cardtableItemInfo.CrmObjectType,
-                CardtableStatus = (Enums.CardtableStatus)cardtableItemInfo.CardtableStatus,
-                ProcessInstanceType = (Enums.ProcessInstanceType?)cardtableItemInfo.ProcessInstanceType,
-                StateActionTypeIndex = (Enums.StateActionType?)cardtableItemInfo.StateActionTypeIndex,
+                ProcessInstanceType = cardtableItemInfo.ProcessInstanceType.ToStringSafe(),
             };
             return toReturn;
         }

@@ -3,6 +3,7 @@ using AbrPlus.Integration.OpenCRM.Requests;
 using AbrPlus.Integration.OpenCRM.Responses;
 using AbrPlus.Platform.Client;
 using Microsoft.Extensions.Logging;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -54,9 +55,9 @@ namespace AbrPlus.Integration.OpenCRM.Client.JsonRPC
                 CancellationToken.None);
         }
 
-        public Task<BillableObjectTypesResponse> GetBillableObjectTypes()
+        public Task<List<CrmObjectTypeResponse>> GetBillableObjectTypes()
         {
-            return SendAsync<object, BillableObjectTypesResponse>(
+            return SendAsync<object, List<CrmObjectTypeResponse>>(
                 "financial",
                 "billableObjectTypes",
                 null,
@@ -110,9 +111,9 @@ namespace AbrPlus.Integration.OpenCRM.Client.JsonRPC
                 CancellationToken.None);
         }
 
-        public Task<MoneyAccountsResponse> GetMoneyAccounts()
+        public Task<List<MoneyAccountResponse>> GetMoneyAccounts()
         {
-            return SendAsync<object, MoneyAccountsResponse>(
+            return SendAsync<object, List<MoneyAccountResponse>>(
                 "financial",
                 "moneyAccounts",
                 null,
@@ -138,20 +139,18 @@ namespace AbrPlus.Integration.OpenCRM.Client.JsonRPC
                 CancellationToken.None);
         }
 
-        public Task<UserTelephonySystemResponse> GetUserExtensions(
-            UserExtensionsRequest userExtenstionsRequest)
+        public Task<List<UserExtensionResponse>> GetUserExtensions(UserExtensionRequest userExtenstionsRequest)
         {
-            return SendAsync<UserExtensionsRequest, UserTelephonySystemResponse>(
+            return SendAsync<UserExtensionRequest, List<UserExtensionResponse>>(
                 "user",
                 "userExtensions",
                 userExtenstionsRequest,
                 CancellationToken.None);
         }
 
-        public Task<UserResponse> GetUserInfoByIdentityId(
-            UserInfoByIdentityRequest userInfoByIdentityRequest)
+        public Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest)
         {
-            return SendAsync<UserInfoByIdentityRequest, UserResponse>(
+            return SendAsync<AuthenticateIdentityRequest, AuthenticatedIdentityResponse>(
                 "user",
                 "userInfoByIdentityId",
                 userInfoByIdentityRequest,
@@ -185,16 +184,6 @@ namespace AbrPlus.Integration.OpenCRM.Client.JsonRPC
                 "financial",
                 "sendPaymentLinkToUser",
                 sendPaymentLinkToUserRequest,
-                CancellationToken.None);
-        }
-
-        public Task<CrmObjectUrlResponse> GetCrmObjectUrl(
-            CrmObjectUrlRequest crmObjectUrlRequest)
-        {
-            return SendAsync<CrmObjectUrlRequest, CrmObjectUrlResponse>(
-                "general",
-                "findCrmObjectUrl",
-                crmObjectUrlRequest,
                 CancellationToken.None);
         }
 

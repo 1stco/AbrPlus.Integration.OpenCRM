@@ -4,11 +4,12 @@ using AbrPlus.Integration.OpenCRM.Responses;
 using AbrPlus.Platform.Client;
 using Microsoft.Extensions.Logging;
 using Refit;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace AbrPlus.Integration.OpenCRM.Client.REST
 {
-    public class LookupSourceApiRestClient : CallStoreApiClient, ILookupSourceApiClient, ILookupSourceApiRestClient
+    public class LookupSourceApiRestClient : CallStoreApiClient, ILookupSourceApiClient
     {
 
         public LookupSourceApiRestClient(string lookupSourceId, string callStoreName, string host, string username, string password, AuthType authType, ILoggerFactory loggerFactory = null)
@@ -54,7 +55,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             }
         } 
 
-        public async Task<BillableObjectTypesResponse> GetBillableObjectTypes()
+        public async Task<List<CrmObjectTypeResponse>> GetBillableObjectTypes()
         {
             using (var client = CreateClient())
             {
@@ -109,7 +110,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             }
         }
 
-        public async Task<MoneyAccountsResponse> GetMoneyAccounts()
+        public async Task<List<MoneyAccountResponse>> GetMoneyAccounts()
         {
             using (var client = CreateClient())
             {
@@ -136,7 +137,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             }
         }
 
-        public async Task<UserTelephonySystemResponse> GetUserExtensions(UserExtensionsRequest userExtenstionsRequest)
+        public async Task<List<UserExtensionResponse>> GetUserExtensions(UserExtensionRequest userExtenstionsRequest)
         {
             using (var client = CreateClient())
             {
@@ -145,12 +146,12 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             }
         }
 
-        public async Task<UserResponse> GetUserInfoByIdentityId(UserInfoByIdentityRequest userInfoByIdentityRequest)
+        public async Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest)
         {
             using (var client = CreateClient())
             {
                 var api = RestService.For<ILookupSourceApiRestClient>(client);
-                return await api.GetUserInfoByIdentityId(userInfoByIdentityRequest);
+                return await api.AuthenticIdentityByCustomerNumberAndTelephonyPassword(userInfoByIdentityRequest);
             }
         }
 
@@ -178,15 +179,6 @@ namespace AbrPlus.Integration.OpenCRM.Client.REST
             {
                 var api = RestService.For<ILookupSourceApiRestClient>(client);
                 return await api.SendPaymentLinkToUser(sendPaymentLinkToUserRequest);
-            }
-        }
-
-        public async Task<CrmObjectUrlResponse> GetCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest)
-        {
-            using (var client = CreateClient())
-            {
-                var api = RestService.For<ILookupSourceApiRestClient>(client);
-                return await api.GetCrmObjectUrl(crmObjectUrlRequest);
             }
         }
 

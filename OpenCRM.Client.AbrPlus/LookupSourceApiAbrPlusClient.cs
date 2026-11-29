@@ -622,7 +622,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
                 return paymentResponse;
             }
         }
-        public async Task<BillableObjectTypesResponse> GetBillableObjectTypes()
+        public async Task<List<CrmObjectTypeResponse>> GetBillableObjectTypes()
         {
             try
             {
@@ -668,7 +668,7 @@ namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
 
             return null;
         }
-        public async Task<MoneyAccountsResponse> GetMoneyAccounts()
+        public async Task<List<MoneyAccountResponse>> GetMoneyAccounts()
         {
             try
             {
@@ -814,24 +814,11 @@ namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
             _logger.LogDebug("IdentityHasValidContract result is false. customerInfo:{@customerInfo}, contractKey:{@contractKey}", identityHasValidContractRequest.CustomerRequest, identityHasValidContractRequest.ContractKey);
             return await Task.FromResult(new IdentityContractStatusResponse { IsValid = false });
         }
-        public async Task<UserResponse> GetUserInfoByIdentityId(UserInfoByIdentityRequest userInfoByIdentityRequest)
+        public Task<AuthenticatedIdentityResponse> AuthenticIdentityByCustomerNumberAndTelephonyPassword(AuthenticateIdentityRequest userInfoByIdentityRequest)
         {
-            try
-            {
-                using (var userChannel = CreateUserClient())
-                {
-                    return await Task.FromResult(userChannel.GetUserByIdentityId(_passwordFlow.UserName, _passwordFlow.Password, new Guid(userInfoByIdentityRequest.IdentityId)).ToDto());
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in GetUserInfoByIdentityInfo. identityId: {identityId}", userInfoByIdentityRequest.IdentityId);
-            }
-
-            _logger.LogDebug("GetUserInfoByIdentityInfo, GetUserByIdentityId result is null. {identityId}", userInfoByIdentityRequest.IdentityId);
-            return null;
+            throw new NotImplementedException();
         }
-        public async Task<UserTelephonySystemResponse> GetUserExtensions(UserExtensionsRequest userExtenstionsRequest)
+        public async Task<List<UserExtensionResponse>> GetUserExtensions(UserExtensionRequest userExtenstionsRequest)
         {
             _logger.LogDebug($"GetUserExtensions. username:{userExtenstionsRequest.Username}");
 
@@ -1188,10 +1175,6 @@ namespace AbrPlus.Integration.OpenCRM.Client.AbrPlus
             }
             response.IsSuccess = false;
             return await Task.FromResult(response);
-        }
-        public Task<CrmObjectUrlResponse> GetCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest)
-        {
-            throw new NotImplementedException();
         }
         public void Dispose()
         {

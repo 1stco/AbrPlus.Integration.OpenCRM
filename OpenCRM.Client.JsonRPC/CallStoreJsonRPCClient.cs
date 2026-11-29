@@ -136,14 +136,39 @@ namespace AbrPlus.Integration.OpenCRM.Client.JsonRPC
                 CancellationToken.None);
         }
 
-        public Task<string> GetProfileUrlFormat()
+        public Task<string> GetProfileViewUrl(string profileId)
         {
             return SendAsync<object, string>(
-                "call", 
-                "profileUrlFormat", 
-                null, 
+                "call",
+                "getProfileViewUrl",
+                new { profileId },
                 CancellationToken.None);
         }
+
+        public Task<string> GetNewProfileUrl(string phoneNumber)
+        {
+            return SendAsync<object, string>(
+                "call",
+                "getNewProfileUrl", 
+                new { phoneNumber }, 
+                CancellationToken.None);        }
+
+        public Task<string> GetAddToExistingProfileUrl(string phoneNumber)
+        {
+            return SendAsync<object, string>(
+                "call",
+                "getAddToExistingProfileUrl", 
+                new { phoneNumber }, 
+                CancellationToken.None);        }
+
+        public Task<string> GetNewCrmObjectUrl(CrmObjectUrlRequest crmObjectUrlRequest)
+        {
+            return SendAsync<object, string>(
+                "call",
+                "getNewCrmObjectUrl",
+                crmObjectUrlRequest, 
+                CancellationToken.None);        }
+
 
         protected virtual async Task<TResponse> SendAsync<TRequest, TResponse>(
             string category,
